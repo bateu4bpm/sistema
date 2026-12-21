@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
@@ -13,6 +13,7 @@
     .field { margin-bottom:12px; }
     label { display:block; font-size:12px; color:var(--mut); margin-bottom:4px; }
     input, select, button { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#09090b; color:var(--txt); font-size:14px; }
+    input[type="date"] { color-scheme: dark; }
     button.active { border-color:var(--ok); outline:1px solid var(--ok); }
     button.primary { background:var(--ok); color:#052e16; font-weight:700; border:none; cursor:pointer; }
     button.primary:disabled { opacity:.45; cursor:not-allowed; }
@@ -61,11 +62,21 @@
       <section id="secChecklist" class="box hidden"></section>
       <div id="alertaDocs" class="box warn hidden"></div>
 
-      <div class="field hidden" id="secHora">
-        <label>Data e Horário Disponível</label>
-        <input id="horaInp" type="datetime-local" name="data_hora" />
-        <small id="infoGrade" class="hidden" style="color:#fde68a;"></small>
-      </div>
+      <section id="secAgenda" class="hidden">
+        <div class="row">
+          <div class="field">
+            <label>Data</label>
+            <input id="dataInp" type="date" name="data_agenda" />
+          </div>
+          <div class="field">
+            <label>Horários Disponíveis</label>
+            <select id="horaSel" name="hora_agenda" disabled>
+              <option value="">Escolha uma data primeiro</option>
+            </select>
+          </div>
+        </div>
+        <small id="infoGrade" class="hidden" style="color:#fde68a;display:block;margin-bottom:10px;"></small>
+      </section>
 
       <button id="btnSubmit" class="primary" type="submit" disabled>Confirmar</button>
       <div id="resultado" class="box hidden"></div>
@@ -86,12 +97,37 @@
       retirada_presencial: ["Documento de identificação e protocolo/Nº do B.A.T.E.U."]
     };
 
+    const DURACAO_MIN = {
+      confeccao_presencial: 50,
+      retirada_presencial: 10
+    };
+
     let ehAss = false;
+    let checklistOk = false;
     let grade = [];
     let bloqueios = [];
+    let tiposMap = {};
 
     const el = (id) => document.getElementById(id);
     const form = el("form");
+
+    function toMin(hhmm) {
+      const [h, m] = String(hhmm || "00:00").slice(0, 5).split(":").map(Number);
+      return h * 60 + m;
+    }
+
+    function fromMin(mins) {
+      const h = String(Math.floor(mins / 60)).padStart(2, "0");
+      const m = String(mins % 60).padStart(2, "0");
+      return `${h}:${m}`;
+    }
+
+    function localDateStr(d = new Date()) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
 
     function setAss(v) {
       ehAss = v;
@@ -103,18 +139,29 @@
     el("btnEnv").onclick = () => setAss(false);
     el("btnAss").onclick = () => setAss(true);
 
+    function syncSubmitState() {
+      const tipo = el("tipoSlug").value;
+      if (tipo === "retirada_online") {
+        el("btnSubmit").disabled = false;
+        return;
+      }
+      const dataOk = Boolean(el("dataInp").value);
+      const horaOk = Boolean(el("horaSel").value);
+      el("btnSubmit").disabled = !(checklistOk && dataOk && horaOk);
+    }
+
     function renderChecklist() {
       const tipo = el("tipoSlug").value;
       const secChk = el("secChecklist");
-      const secHora = el("secHora");
+      const secAgenda = el("secAgenda");
       const alerta = el("alertaDocs");
-      const btn = el("btnSubmit");
 
       if (tipo === "retirada_online") {
+        checklistOk = true;
         secChk.classList.add("hidden");
-        secHora.classList.add("hidden");
+        secAgenda.classList.add("hidden");
         alerta.classList.add("hidden");
-        btn.disabled = false;
+        syncSubmitState();
         return;
       }
 
@@ -137,53 +184,149 @@
       });
 
       const check = () => {
-        const ok = cbs.every((c) => c.checked);
-        secHora.classList.toggle("hidden", !ok);
-        btn.disabled = !ok;
+        checklistOk = cbs.every((c) => c.checked);
+        secAgenda.classList.toggle("hidden", !checklistOk);
         alerta.textContent = "Sem a confirmação dos documentos, o agendamento não será liberado. Caso a pessoa não leve os documentos no dia, será necessário reagendar.";
-        alerta.classList.toggle("hidden", ok);
+        alerta.classList.toggle("hidden", checklistOk);
+        if (checklistOk && el("dataInp").value) {
+          carregarHorariosDisponiveis();
+        }
+        syncSubmitState();
       };
       cbs.forEach((c) => c.addEventListener("change", check));
       check();
     }
 
     async function loadRules() {
-      const [g, b] = await Promise.all([
+      const [g, b, t] = await Promise.all([
         sb.from("config_funcionamento").select("*"),
-        sb.from("bloqueios_agenda").select("*")
+        sb.from("bloqueios_agenda").select("*"),
+        sb.from("tipos_atendimento").select("slug, duracao_min")
       ]);
       grade = g.data || [];
       bloqueios = b.data || [];
+      tiposMap = Object.fromEntries((t.data || []).map((x) => [x.slug, x.duracao_min]));
     }
 
-    function validarDataHora(isoLocal) {
-      if (!isoLocal) return { ok: false, msg: "Escolha data e horário." };
-      const dt = new Date(isoLocal);
-      const ymd = isoLocal.slice(0, 10);
-      const hm = isoLocal.slice(11, 16);
-      if (isFixedHoliday(ymd)) return { ok: false, msg: "Feriado nacional: agendamentos bloqueados." };
-
-      const blq = bloqueios.find((r) => ymd >= r.data_inicio && ymd <= r.data_fim && (!r.hora_inicio || (hm >= r.hora_inicio.slice(0, 5) && hm <= r.hora_fim.slice(0, 5))));
-      if (blq) return { ok: false, msg: `Data/horário bloqueado: ${blq.motivo}.` };
-
-      const cfg = grade.find((r) => r.dia_semana === dt.getDay());
-      if (!cfg || !cfg.ativo) return { ok: false, msg: "Sem atendimento neste dia da semana." };
-      if (hm < cfg.hora_inicio.slice(0, 5) || hm > cfg.hora_fim.slice(0, 5)) {
-        return { ok: false, msg: `Fora do horário de funcionamento (${cfg.hora_inicio.slice(0,5)}–${cfg.hora_fim.slice(0,5)}).` };
-      }
-      if (cfg.intervalo_inicio && cfg.intervalo_fim && hm >= cfg.intervalo_inicio.slice(0, 5) && hm < cfg.intervalo_fim.slice(0, 5)) {
-        return { ok: false, msg: `Horário em intervalo (${cfg.intervalo_inicio.slice(0,5)}–${cfg.intervalo_fim.slice(0,5)}).` };
-      }
-      return { ok: true, dt };
-    }
-
-    el("tipoSlug").addEventListener("change", renderChecklist);
-    el("horaInp").addEventListener("change", () => {
-      const v = validarDataHora(el("horaInp").value);
+    async function carregarHorariosDisponiveis() {
+      const tipo = el("tipoSlug").value;
+      const ymd = el("dataInp").value;
+      const sel = el("horaSel");
       const info = el("infoGrade");
-      info.classList.toggle("hidden", v.ok);
-      info.textContent = v.msg || "";
+
+      sel.replaceChildren();
+      sel.value = "";
+      sel.disabled = true;
+      info.classList.add("hidden");
+      syncSubmitState();
+
+      if (!ymd || tipo === "retirada_online") return;
+
+      const hoje = localDateStr();
+      if (ymd < hoje) {
+        info.textContent = "Escolha uma data a partir de hoje.";
+        info.classList.remove("hidden");
+        return;
+      }
+
+      if (isFixedHoliday(ymd)) {
+        info.textContent = "Feriado nacional: sem horários disponíveis.";
+        info.classList.remove("hidden");
+        return;
+      }
+
+      const [y, m, d] = ymd.split("-").map(Number);
+      const dtLocal = new Date(y, m - 1, d);
+      const cfg = grade.find((r) => r.dia_semana === dtLocal.getDay());
+
+      if (!cfg || !cfg.ativo) {
+        info.textContent = "Sem atendimento neste dia da semana.";
+        info.classList.remove("hidden");
+        return;
+      }
+
+      const inicioDia = toMin(cfg.hora_inicio);
+      const fimDia = toMin(cfg.hora_fim);
+      const intIni = cfg.intervalo_inicio ? toMin(cfg.intervalo_inicio) : null;
+      const intFim = cfg.intervalo_fim ? toMin(cfg.intervalo_fim) : null;
+      const duracao = DURACAO_MIN[tipo] || tiposMap[tipo] || 30;
+      const passo = tipo === "confeccao_presencial" ? 50 : 10;
+
+      const diaStartIso = `${ymd}T00:00:00-03:00`;
+      const diaEndIso = `${ymd}T23:59:59-03:00`;
+
+      const { data: ocupados } = await sb
+        .from("atendimentos")
+        .select("tipo_slug, data_hora_agendada, status")
+        .gte("data_hora_agendada", diaStartIso)
+        .lte("data_hora_agendada", diaEndIso)
+        .in("status", ["aguardando", "chamado", "em_atendimento", "confeccao_realizada"]);
+
+      const intervalosOcupados = (ocupados || [])
+        .filter((r) => r.data_hora_agendada)
+        .map((r) => {
+          const dt = new Date(r.data_hora_agendada);
+          const ini = dt.getHours() * 60 + dt.getMinutes();
+          const dur = DURACAO_MIN[r.tipo_slug] || tiposMap[r.tipo_slug] || 30;
+          return [ini, ini + dur];
+        });
+
+      const bloqueiosDia = bloqueios.filter((b) => ymd >= b.data_inicio && ymd <= b.data_fim);
+      const agoraMins = ymd === hoje ? (new Date().getHours() * 60 + new Date().getMinutes() + 15) : -1;
+
+      const slots = [];
+      for (let t = inicioDia; t + duracao <= fimDia; t += passo) {
+        const fimSlot = t + duracao;
+
+        if (t < agoraMins) continue;
+        if (intIni !== null && intFim !== null && t < intFim && fimSlot > intIni) continue;
+
+        const bloqueado = bloqueiosDia.some((b) => {
+          if (!b.hora_inicio || !b.hora_fim) return true;
+          const bIni = toMin(b.hora_inicio);
+          const bFim = toMin(b.hora_fim);
+          return t < bFim && fimSlot > bIni;
+        });
+        if (bloqueado) continue;
+
+        const conflito = intervalosOcupados.some(([oIni, oFim]) => t < oFim && fimSlot > oIni);
+        if (conflito) continue;
+
+        slots.push(fromMin(t));
+      }
+
+      if (!slots.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Sem horários livres";
+        sel.appendChild(opt);
+        info.textContent = "Não há horários disponíveis para essa data.";
+        info.classList.remove("hidden");
+        return;
+      }
+
+      const ph = document.createElement("option");
+      ph.value = "";
+      ph.textContent = "Selecione um horário";
+      sel.appendChild(ph);
+
+      slots.forEach((hm) => {
+        const opt = document.createElement("option");
+        opt.value = hm;
+        opt.textContent = hm;
+        sel.appendChild(opt);
+      });
+
+      sel.disabled = false;
+    }
+
+    el("tipoSlug").addEventListener("change", () => {
+      renderChecklist();
+      if (el("dataInp").value) carregarHorariosDisponiveis();
     });
+    el("dataInp").min = localDateStr();
+    el("dataInp").addEventListener("change", carregarHorariosDisponiveis);
+    el("horaSel").addEventListener("change", syncSubmitState);
 
     if (tokenReag) {
       el("titulo").textContent = "BATEUFlow — Reagendamento";
@@ -207,9 +350,13 @@
 
       let isoDt = null;
       if (tipo !== "retirada_online") {
-        const val = validarDataHora(fd.get("data_hora"));
-        if (!val.ok) { resBox.textContent = val.msg; return; }
-        isoDt = val.dt.toISOString();
+        const ymd = fd.get("data_agenda");
+        const hm = fd.get("hora_agenda");
+        if (!ymd || !hm) {
+          resBox.textContent = "Escolha uma data e um horário disponível.";
+          return;
+        }
+        isoDt = new Date(`${ymd}T${hm}:00-03:00`).toISOString();
       }
 
       const { data: chk } = await sb.rpc("verificar_situacao_agendamento", {
@@ -218,32 +365,4 @@
 
       const { data: saved, error } = await sb.rpc("criar_ou_reagendar_atendimento", {
         p_tipo_slug: tipo,
-        p_eh_assessoria: ehAss,
-        p_assessor_nome: fd.get("ass_nome"),
-        p_assessor_doc_tipo: fd.get("ass_doc_tipo"),
-        p_assessor_doc_numero: fd.get("ass_doc_num"),
-        p_assessor_whatsapp: fd.get("ass_zap"),
-        p_nome_completo: fd.get("nome"),
-        p_cpf: cpf,
-        p_whatsapp: zap,
-        p_numero_bateu: fd.get("bateu"),
-        p_data_hora: isoDt,
-        p_checklist_ok: tipo !== "retirada_online",
-        p_token_reag: tokenReag || null
-      });
-
-      if (error) { resBox.textContent = `Erro ao salvar: ${error.message}`; return; }
-      const row = saved?.[0];
-      const sit = chk?.[0]?.situacao || "novo";
-
-      if (tipo === "retirada_online") {
-        resBox.textContent = `Solicitação registrada (${row?.modo || sit}). O B.A.T.E.U. será enviado para o WhatsApp cadastrado em até 2 dias úteis.`;
-      } else {
-        resBox.textContent = `Agendamento confirmado (${row?.modo || sit}). Protocolo/Reagendamento: ${row?.token_reagendamento || "-"}.`;
-      }
-    };
-
-    loadRules().then(renderChecklist);
-  </script>
-</body>
-</html>
+        p_
