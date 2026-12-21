@@ -1,0 +1,9 @@
+﻿{
+  "name": "BATEUFlow ADM",
+  "short_name": "BATEUFlow",
+  "start_url": "./adm.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": []
+}

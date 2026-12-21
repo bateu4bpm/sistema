@@ -1,0 +1,283 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>BATEUFlow — ADM PWA</title>
+  <style>
+    :root { --bg:#000; --card:#111; --line:#27272a; --txt:#f4f4f5; --mut:#a1a1aa; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; padding:16px; }
+    .wrap { max-width:1120px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+    .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    button, input, select { padding:9px 12px; border-radius:8px; border:1px solid var(--line); background:#09090b; color:var(--txt); font-size:13px; }
+    button { cursor:pointer; }
+    button.primary { background:var(--ok); color:#052e16; font-weight:700; border:none; }
+    button.warn { border-color:var(--warn); color:#fde68a; }
+    button.err { border-color:var(--err); color:#fecaca; }
+    .row { border-top:1px solid var(--line); padding:12px 0; display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; }
+    .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; border:1px solid var(--line); margin-right:6px; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section id="loginSec" class="card" style="max-width:420px;margin:48px auto;">
+      <h1>BATEUFlow ADM</h1>
+      <form id="loginForm">
+        <div style="margin-bottom:10px;"><input id="userInp" placeholder="E-mail" value="kwgeral@gmail.com" required style="width:100%;" /></div>
+        <div style="margin-bottom:10px;"><input id="passInp" type="password" placeholder="Senha" required style="width:100%;" /></div>
+        <button class="primary" type="submit" style="width:100%;">Entrar</button>
+      </form>
+      <p id="loginMsg" style="color:#fecaca;"></p>
+    </section>
+
+    <main id="appSec" class="hidden">
+      <header class="card bar">
+        <div>
+          <strong>BATEUFlow ADM</strong>
+          <span id="turnoBadge" class="tag">Turno não aberto</span>
+        </div>
+        <div class="bar">
+          <button id="btnAbrirTurno" class="warn">Abrir Turno</button>
+          <button id="btnProximo" class="primary">PRÓXIMO ATENDIMENTO</button>
+          <button id="btnSair">Sair</button>
+        </div>
+      </header>
+
+      <section id="turnoModal" class="card hidden">
+        <h3>Abertura de Turno (Dia Atual)</h3>
+        <div class="bar" style="justify-content:flex-start;">
+          <select id="turnoSel"><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
+          <input id="qtdAtendInp" type="number" min="1" value="2" style="width:90px;" />
+          <input id="obsTurnoInp" placeholder="Observação (ex.: baixa médica)" />
+          <button id="btnSalvarTurno" class="primary">Confirmar Turno</button>
+        </div>
+      </section>
+
+      <nav class="tabs">
+        <button data-tab="fila">Fila / Agenda</button>
+        <button data-tab="retirada">Confecção Realizada</button>
+        <button data-tab="faltantes">Faltantes / Docs</button>
+        <button data-tab="avisos">Avisos WhatsApp</button>
+        <button data-tab="bloqueios">Bloqueios / Feriados</button>
+      </nav>
+
+      <section id="listaSec" class="card"></section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+    import { BATEU_CONFIG } from "./shared/config.js";
+    import { waUrl, msgPosAtendimento, msgPendenciaDoc, msgReducaoEquipe, turnoFromDate } from "./shared/utils.js";
+
+    const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
+    let tabAtual = "fila";
+    let rows = [];
+    let bloqueios = [];
+    let turnoAtivo = { turno: turnoFromDate(new Date()), qtd_atendentes: BATEU_CONFIG.PADRAO_ATENDENTES };
+
+    const el = (id) => document.getElementById(id);
+    const todayYmd = () => new Date().toISOString().slice(0, 10);
+
+    function normalizeEmail(u) {
+      const s = String(u || "").trim();
+      return s.includes("@") ? s : `${s}@sistema.local`;
+    }
+
+    el("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const { error } = await sb.auth.signInWithPassword({
+        email: normalizeEmail(el("userInp").value),
+        password: el("passInp").value
+      });
+      if (error) { el("loginMsg").textContent = error.message; return; }
+      boot();
+    };
+
+    el("btnSair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+    async function loadTurnoAtual() {
+      const turno = turnoFromDate(new Date());
+      const { data } = await sb.from("operacao_diaria").select("*").eq("data", todayYmd()).eq("turno", turno).maybeSingle();
+      if (data) {
+        turnoAtivo = data;
+        el("turnoBadge").textContent = `${data.turno.toUpperCase()} · ${data.qtd_atendentes} atendente(s)`;
+      } else {
+        el("turnoModal").classList.remove("hidden");
+      }
+    }
+
+    el("btnAbrirTurno").onclick = () => el("turnoModal").classList.toggle("hidden");
+    el("btnSalvarTurno").onclick = async () => {
+      const turno = el("turnoSel").value;
+      const qtd = Math.max(1, Number(el("qtdAtendInp").value || 2));
+      const obs = el("obsTurnoInp").value.trim() || null;
+      await sb.from("operacao_diaria").upsert({ data: todayYmd(), turno, qtd_atendentes: qtd, observacao: obs });
+      turnoAtivo = { turno, qtd_atendentes: qtd, observacao: obs };
+      el("turnoBadge").textContent = `${turno.toUpperCase()} · ${qtd} atendente(s)`;
+      el("turnoModal").classList.add("hidden");
+      render();
+    };
+
+    document.querySelectorAll("[data-tab]").forEach((b) => {
+      b.onclick = () => { tabAtual = b.dataset.tab; render(); };
+    });
+
+    async function refresh() {
+      const [a, b] = await Promise.all([
+        sb.from("atendimentos").select("*").order("data_hora_agendada", { ascending: true, nullsFirst: false }).order("ordem_fila", { ascending: true }),
+        sb.from("bloqueios_agenda").select("*").order("data_inicio", { ascending: false })
+      ]);
+      rows = a.data || [];
+      bloqueios = b.data || [];
+      render();
+    }
+
+    async function chamarRegistro(r) {
+      const nextTent = (r.tentativas_chamada || 0) + 1;
+      await sb.from("atendimentos").update({
+        status: "chamado",
+        tentativas_chamada: nextTent,
+        chamado_em: new Date().toISOString()
+      }).eq("id", r.id);
+      refresh();
+    }
+
+    el("btnProximo").onclick = async () => {
+      const candidatos = rows.filter((r) => r.status === "aguardando");
+      const proximo = candidatos.find((r) => r.tipo_slug !== "retirada_online") || candidatos[0];
+      if (!proximo) return;
+      await chamarRegistro(proximo);
+    };
+
+    function makeActionBtn(label, cls, onClick) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.onclick = onClick;
+      return b;
+    }
+
+    function render() {
+      const sec = el("listaSec");
+      sec.replaceChildren();
+
+      if (tabAtual === "bloqueios") {
+        const form = document.createElement("div");
+        form.className = "bar";
+        const dIni = Object.assign(document.createElement("input"), { type: "date", value: todayYmd() });
+        const dFim = Object.assign(document.createElement("input"), { type: "date", value: todayYmd() });
+        const mot = Object.assign(document.createElement("input"), { placeholder: "Motivo (ex.: Feriado Municipal)" });
+        const add = makeActionBtn("Bloquear Período", "primary", async () => {
+          if (!mot.value.trim()) return;
+          await sb.from("bloqueios_agenda").insert({ data_inicio: dIni.value, data_fim: dFim.value, motivo: mot.value.trim() });
+          mot.value = "";
+          refresh();
+        });
+        form.append(dIni, dFim, mot, add);
+        sec.appendChild(form);
+        bloqueios.forEach((b) => {
+          const div = document.createElement("div");
+          div.className = "row";
+          div.textContent = `${b.data_inicio} a ${b.data_fim} — ${b.motivo}`;
+          sec.appendChild(div);
+        });
+        return;
+      }
+
+      const list = rows.filter((r) => {
+        if (tabAtual === "fila") return ["aguardando", "chamado", "em_atendimento"].includes(r.status);
+        if (tabAtual === "retirada") return r.status === "confeccao_realizada";
+        if (tabAtual === "faltantes") return ["faltante", "nao_trouxe_documentos"].includes(r.status);
+        if (tabAtual === "avisos") return r.status === "aguardando" && r.data_hora_agendada?.slice(0, 10) === todayYmd();
+        return true;
+      });
+
+      list.forEach((r) => {
+        const div = document.createElement("div");
+        div.className = "row";
+
+        const info = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = `${r.nome_completo} — ${r.tipo_slug}`;
+        const meta = document.createElement("div");
+        meta.style.color = "#a1a1aa";
+        meta.style.fontSize = "12px";
+        meta.textContent = `CPF: ${r.cpf_digits} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${r.tentativas_chamada}${r.faltou_anteriormente ? " | REAGENDAMENTO (FALTOU)" : ""}`;
+        info.append(title, meta);
+
+        const acts = document.createElement("div");
+        acts.className = "bar";
+
+        if (tabAtual === "avisos") {
+          const dt = new Date(r.data_hora_agendada);
+          const modo = turnoFromDate(dt) === turnoAtivo.turno ? "atraso_turno_atual" : "reagendamento_turno_posterior";
+          const url = waUrl(r.eh_assessoria && r.assessor_whatsapp ? r.assessor_whatsapp : r.whatsapp_digits, msgReducaoEquipe(r, modo, turnoAtivo.observacao || "Redução de equipe"));
+          if (url) {
+            acts.appendChild(makeActionBtn(r.avisado_bloqueio_em ? "Avisado ✓ (Reenviar)" : "Enviar WhatsApp", "warn", async () => {
+              window.open(url, "_blank", "noopener");
+              await sb.from("atendimentos").update({ avisado_bloqueio_em: new Date().toISOString(), tipo_aviso_reducao: modo }).eq("id", r.id);
+              refresh();
+            }));
+          }
+        } else {
+          acts.appendChild(makeActionBtn("Chamar", "primary", () => chamarRegistro(r)));
+
+          const limiteFalta = r.tipo_slug === "confeccao_presencial" ? 5 : 3;
+          if (r.tipo_slug === "confeccao_presencial" && r.tentativas_chamada >= 3 && r.tentativas_chamada < 5) {
+            acts.appendChild(makeActionBtn("Jogar p/ Próximo", "warn", async () => {
+              await sb.from("atendimentos").update({ pulou_vez: true, ordem_fila: Date.now() + 60000 }).eq("id", r.id);
+              refresh();
+            }));
+          }
+
+          acts.appendChild(makeActionBtn(r.tentativas_chamada >= limiteFalta ? "Faltante" : "Faltou", "err", async () => {
+            await sb.from("atendimentos").update({ status: "faltante", qtd_faltas: (r.qtd_faltas || 0) + 1 }).eq("id", r.id);
+            refresh();
+          }));
+
+          acts.appendChild(makeActionBtn("Não Trouxe Docs", "warn", async () => {
+            await sb.from("atendimentos").update({ status: "nao_trouxe_documentos", motivo_pendencia_doc: "documentacao_incompleta" }).eq("id", r.id);
+            const url = waUrl(r.whatsapp_digits, msgPendenciaDoc(r));
+            if (url) window.open(url, "_blank", "noopener");
+            refresh();
+          }));
+
+          acts.appendChild(makeActionBtn("Concluir + Zap", "", async () => {
+            const nextStatus = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado";
+            await sb.from("atendimentos").update({ status: nextStatus }).eq("id", r.id);
+            const url = waUrl(r.whatsapp_digits, msgPosAtendimento(r));
+            if (url) window.open(url, "_blank", "noopener");
+            refresh();
+          }));
+        }
+
+        div.append(info, acts);
+        sec.appendChild(div);
+      });
+    }
+
+    async function boot() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) return;
+      el("loginSec").classList.add("hidden");
+      el("appSec").classList.remove("hidden");
+      await loadTurnoAtual();
+      await refresh();
+
+      sb.channel("adm-fila")
+        .on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, refresh)
+        .subscribe();
+    }
+
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+    boot();
+  </script>
+</body>
+</html>

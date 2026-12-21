@@ -1,0 +1,249 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BATEUFlow — Agendamento</title>
+  <style>
+    :root { --bg:#000; --panel:#111; --line:#27272a; --txt:#f4f4f5; --mut:#a1a1aa; --ok:#22c55e; --warn:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; padding:16px; }
+    .frame { width:100%; max-width:560px; margin:0 auto; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; overflow-wrap:anywhere; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+    .field { margin-bottom:12px; }
+    label { display:block; font-size:12px; color:var(--mut); margin-bottom:4px; }
+    input, select, button { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#09090b; color:var(--txt); font-size:14px; }
+    button.active { border-color:var(--ok); outline:1px solid var(--ok); }
+    button.primary { background:var(--ok); color:#052e16; font-weight:700; border:none; cursor:pointer; }
+    button.primary:disabled { opacity:.45; cursor:not-allowed; }
+    .box { margin-top:12px; padding:12px; border-radius:8px; border:1px solid var(--line); background:#09090b; font-size:13px; white-space:pre-line; }
+    .warn { border-color:var(--warn); color:#fde68a; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <main class="frame">
+    <h1 id="titulo">BATEUFlow — Agendamento</h1>
+    <div id="bannerReag" class="box warn hidden"></div>
+
+    <div class="row">
+      <button type="button" id="btnEnv" class="active">Sou o Envolvido</button>
+      <button type="button" id="btnAss">Sou Assessoria / Adv.</button>
+    </div>
+
+    <form id="form">
+      <section id="secAss" class="hidden">
+        <div class="field"><label>Nome do Representante / Escritório</label><input name="ass_nome" /></div>
+        <div class="row">
+          <div class="field"><label>Documento</label>
+            <select name="ass_doc_tipo"><option>OAB</option><option>CPF</option><option>CNPJ</option></select>
+          </div>
+          <div class="field"><label>Número</label><input name="ass_doc_num" /></div>
+        </div>
+        <div class="field"><label>WhatsApp da Assessoria</label><input name="ass_zap" inputmode="tel" /></div>
+      </section>
+
+      <div class="field"><label>Tipo de Atendimento</label>
+        <select id="tipoSlug" name="tipo_slug">
+          <option value="confeccao_presencial">Confecção Presencial de Bateu (50 min)</option>
+          <option value="retirada_presencial">Retirada de Documentação (10 min)</option>
+          <option value="retirada_online">Retirada Online (5 min · até 2 dias úteis)</option>
+        </select>
+      </div>
+
+      <div class="field"><label>Nome Completo do Envolvido</label><input name="nome" required /></div>
+      <div class="row">
+        <div class="field"><label>CPF</label><input id="cpfInp" name="cpf" inputmode="numeric" required /></div>
+        <div class="field"><label>Nº do B.A.T.E.U.</label><input name="bateu" /></div>
+      </div>
+      <div class="field"><label>WhatsApp do Envolvido</label><input name="zap" inputmode="tel" required /></div>
+
+      <section id="secChecklist" class="box hidden"></section>
+      <div id="alertaDocs" class="box warn hidden"></div>
+
+      <div class="field hidden" id="secHora">
+        <label>Data e Horário Disponível</label>
+        <input id="horaInp" type="datetime-local" name="data_hora" />
+        <small id="infoGrade" class="hidden" style="color:#fde68a;"></small>
+      </div>
+
+      <button id="btnSubmit" class="primary" type="submit" disabled>Confirmar</button>
+      <div id="resultado" class="box hidden"></div>
+    </form>
+  </main>
+
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+    import { BATEU_CONFIG } from "./shared/config.js";
+    import { onlyDigits, isFixedHoliday } from "./shared/utils.js";
+
+    const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
+    const params = new URLSearchParams(location.search);
+    const tokenReag = params.get("reagendar");
+
+    const DOCS = {
+      confeccao_presencial: ["RG ou CNH original", "CRLV do veículo", "Dados/fotos do ocorrido e Nº do B.A.T.E.U."],
+      retirada_presencial: ["Documento de identificação e protocolo/Nº do B.A.T.E.U."]
+    };
+
+    let ehAss = false;
+    let grade = [];
+    let bloqueios = [];
+
+    const el = (id) => document.getElementById(id);
+    const form = el("form");
+
+    function setAss(v) {
+      ehAss = v;
+      el("btnEnv").classList.toggle("active", !v);
+      el("btnAss").classList.toggle("active", v);
+      el("secAss").classList.toggle("hidden", !v);
+      renderChecklist();
+    }
+    el("btnEnv").onclick = () => setAss(false);
+    el("btnAss").onclick = () => setAss(true);
+
+    function renderChecklist() {
+      const tipo = el("tipoSlug").value;
+      const secChk = el("secChecklist");
+      const secHora = el("secHora");
+      const alerta = el("alertaDocs");
+      const btn = el("btnSubmit");
+
+      if (tipo === "retirada_online") {
+        secChk.classList.add("hidden");
+        secHora.classList.add("hidden");
+        alerta.classList.add("hidden");
+        btn.disabled = false;
+        return;
+      }
+
+      const itens = [...(DOCS[tipo] || [])];
+      if (ehAss) itens.push("Procuração ou autorização do envolvido");
+      secChk.classList.remove("hidden");
+      secChk.replaceChildren();
+
+      const cbs = itens.map((txt) => {
+        const lbl = document.createElement("label");
+        lbl.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:6px;color:#f4f4f5;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.style.width = "auto";
+        const sp = document.createElement("span");
+        sp.textContent = txt;
+        lbl.append(cb, sp);
+        secChk.appendChild(lbl);
+        return cb;
+      });
+
+      const check = () => {
+        const ok = cbs.every((c) => c.checked);
+        secHora.classList.toggle("hidden", !ok);
+        btn.disabled = !ok;
+        alerta.textContent = "Sem a confirmação dos documentos, o agendamento não será liberado. Caso a pessoa não leve os documentos no dia, será necessário reagendar.";
+        alerta.classList.toggle("hidden", ok);
+      };
+      cbs.forEach((c) => c.addEventListener("change", check));
+      check();
+    }
+
+    async function loadRules() {
+      const [g, b] = await Promise.all([
+        sb.from("config_funcionamento").select("*"),
+        sb.from("bloqueios_agenda").select("*")
+      ]);
+      grade = g.data || [];
+      bloqueios = b.data || [];
+    }
+
+    function validarDataHora(isoLocal) {
+      if (!isoLocal) return { ok: false, msg: "Escolha data e horário." };
+      const dt = new Date(isoLocal);
+      const ymd = isoLocal.slice(0, 10);
+      const hm = isoLocal.slice(11, 16);
+      if (isFixedHoliday(ymd)) return { ok: false, msg: "Feriado nacional: agendamentos bloqueados." };
+
+      const blq = bloqueios.find((r) => ymd >= r.data_inicio && ymd <= r.data_fim && (!r.hora_inicio || (hm >= r.hora_inicio.slice(0, 5) && hm <= r.hora_fim.slice(0, 5))));
+      if (blq) return { ok: false, msg: `Data/horário bloqueado: ${blq.motivo}.` };
+
+      const cfg = grade.find((r) => r.dia_semana === dt.getDay());
+      if (!cfg || !cfg.ativo) return { ok: false, msg: "Sem atendimento neste dia da semana." };
+      if (hm < cfg.hora_inicio.slice(0, 5) || hm > cfg.hora_fim.slice(0, 5)) {
+        return { ok: false, msg: `Fora do horário de funcionamento (${cfg.hora_inicio.slice(0,5)}–${cfg.hora_fim.slice(0,5)}).` };
+      }
+      if (cfg.intervalo_inicio && cfg.intervalo_fim && hm >= cfg.intervalo_inicio.slice(0, 5) && hm < cfg.intervalo_fim.slice(0, 5)) {
+        return { ok: false, msg: `Horário em intervalo (${cfg.intervalo_inicio.slice(0,5)}–${cfg.intervalo_fim.slice(0,5)}).` };
+      }
+      return { ok: true, dt };
+    }
+
+    el("tipoSlug").addEventListener("change", renderChecklist);
+    el("horaInp").addEventListener("change", () => {
+      const v = validarDataHora(el("horaInp").value);
+      const info = el("infoGrade");
+      info.classList.toggle("hidden", v.ok);
+      info.textContent = v.msg || "";
+    });
+
+    if (tokenReag) {
+      el("titulo").textContent = "BATEUFlow — Reagendamento";
+      el("bannerReag").classList.remove("hidden");
+      el("bannerReag").textContent = "Reagendamento identificado. Escolha a nova data/hora sem duplicar seu cadastro.";
+    }
+
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const tipo = fd.get("tipo_slug");
+      const cpf = onlyDigits(fd.get("cpf"));
+      const zap = onlyDigits(fd.get("zap"));
+      const resBox = el("resultado");
+      resBox.classList.remove("hidden");
+
+      if (cpf.length !== 11 || zap.length < 10) {
+        resBox.textContent = "Verifique CPF (11 dígitos) e WhatsApp.";
+        return;
+      }
+
+      let isoDt = null;
+      if (tipo !== "retirada_online") {
+        const val = validarDataHora(fd.get("data_hora"));
+        if (!val.ok) { resBox.textContent = val.msg; return; }
+        isoDt = val.dt.toISOString();
+      }
+
+      const { data: chk } = await sb.rpc("verificar_situacao_agendamento", {
+        p_cpf: cpf, p_tipo_slug: tipo, p_token: tokenReag || null
+      });
+
+      const { data: saved, error } = await sb.rpc("criar_ou_reagendar_atendimento", {
+        p_tipo_slug: tipo,
+        p_eh_assessoria: ehAss,
+        p_assessor_nome: fd.get("ass_nome"),
+        p_assessor_doc_tipo: fd.get("ass_doc_tipo"),
+        p_assessor_doc_numero: fd.get("ass_doc_num"),
+        p_assessor_whatsapp: fd.get("ass_zap"),
+        p_nome_completo: fd.get("nome"),
+        p_cpf: cpf,
+        p_whatsapp: zap,
+        p_numero_bateu: fd.get("bateu"),
+        p_data_hora: isoDt,
+        p_checklist_ok: tipo !== "retirada_online",
+        p_token_reag: tokenReag || null
+      });
+
+      if (error) { resBox.textContent = `Erro ao salvar: ${error.message}`; return; }
+      const row = saved?.[0];
+      const sit = chk?.[0]?.situacao || "novo";
+
+      if (tipo === "retirada_online") {
+        resBox.textContent = `Solicitação registrada (${row?.modo || sit}). O B.A.T.E.U. será enviado para o WhatsApp cadastrado em até 2 dias úteis.`;
+      } else {
+        resBox.textContent = `Agendamento confirmado (${row?.modo || sit}). Protocolo/Reagendamento: ${row?.token_reagendamento || "-"}.`;
+      }
+    };
+
+    loadRules().then(renderChecklist);
+  </script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BATEUFlow — Display</title>
+  <style>
+    * { box-sizing:border-box; }
+    html, body { margin:0; height:100%; background:#000; color:#fff; font-family:system-ui,-apple-system,sans-serif; overflow:hidden; }
+    .tv { height:100vh; padding:4vh 4vw; display:grid; grid-template-rows:1fr auto; gap:24px; }
+    .hero { display:flex; flex-direction:column; justify-content:center; border:1px solid #27272a; border-radius:24px; padding:40px; background:#09090b; }
+    .top { display:flex; flex-wrap:wrap; align-items:center; gap:20px; }
+    .primeiro { font-size:clamp(48px, 8vw, 112px); font-weight:900; letter-spacing:-0.02em; }
+    .frame { border:2px solid #22c55e; color:#86efac; padding:10px 22px; border-radius:14px; font-size:clamp(22px, 3vw, 40px); font-weight:700; }
+    .sub { margin-top:18px; font-size:clamp(20px, 2.4vw, 34px); color:#d4d4d8; }
+    .hist { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; }
+    .hcard { border:1px solid #27272a; border-radius:14px; padding:14px 18px; background:#09090b; font-size:18px; }
+    .som { position:fixed; right:16px; bottom:16px; padding:10px 14px; background:#18181b; color:#fff; border:1px solid #3f3f46; border-radius:8px; cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="tv">
+    <section class="hero">
+      <div class="top">
+        <span id="primeiroNome" class="primeiro">AGUARDANDO</span>
+        <span id="tipoFrame" class="frame">B.A.T.E.U.</span>
+      </div>
+      <div id="linhaSec" class="sub">Recepção pronta</div>
+    </section>
+
+    <section id="historico" class="hist"></section>
+  </div>
+  <button id="btnSom" class="som">Ativar Som da TV</button>
+
+  <script type="module">
+    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+    import { BATEU_CONFIG } from "./shared/config.js";
+
+    const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
+    let audioUnlocked = false;
+    let lastChamadoEm = null;
+
+    function chime() {
+      if (!audioUnlocked) return;
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 740;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    }
+
+    document.getElementById("btnSom").onclick = (e) => {
+      audioUnlocked = true;
+      e.target.remove();
+      chime();
+    };
+
+    function formatSub(r) {
+      if (r.eh_assessoria) {
+        return `Assessoria: ${r.assessor_nome || "-"} · ${r.assessor_doc_tipo || ""}: ${r.assessor_doc_exibicao || ""}`;
+      }
+      return `${r.nome_completo} · CPF: ${r.cpf_mascarado}`;
+    }
+
+    async function loadDisplay() {
+      const { data } = await sb
+        .from("v_display_chamadas")
+        .select("*")
+        .order("chamado_em", { ascending: false })
+        .limit(4);
+
+      const list = data || [];
+      if (!list.length) return;
+
+      const atual = list[0];
+      if (lastChamadoEm && lastChamadoEm !== atual.chamado_em) chime();
+      lastChamadoEm = atual.chamado_em;
+
+      document.getElementById("primeiroNome").textContent = atual.primeiro_nome.toUpperCase();
+      document.getElementById("tipoFrame").textContent = atual.tipo_atendimento;
+      document.getElementById("linhaSec").textContent =
+        `${formatSub(atual)}${atual.atendente_nome ? ` · ${atual.atendente_nome}` : ""}`;
+
+      const hist = document.getElementById("historico");
+      hist.replaceChildren();
+      list.slice(1, 4).forEach((r) => {
+        const card = document.createElement("div");
+        card.className = "hcard";
+        const p = document.createElement("strong");
+        p.textContent = `${r.primeiro_nome} — ${r.tipo_atendimento}`;
+        const s = document.createElement("div");
+        s.style.color = "#a1a1aa";
+        s.style.fontSize = "14px";
+        s.textContent = formatSub(r);
+        card.append(p, s);
+        hist.appendChild(card);
+      });
+    }
+
+    loadDisplay();
+    sb.channel("tv-display")
+      .on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, loadDisplay)
+      .subscribe();
+  </script>
+</body>
+</html>
