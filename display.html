@@ -316,6 +316,13 @@
           <span class="dot" id="dotStatus"></span>
           <span id="txtSync">Atualizando...</span>
         </span>
+        <select id="somEstilo" class="btn" title="Estilo do som">
+          <option value="dingdong">Som: Ding-Dong</option>
+          <option value="duplo">Som: Duplo Chime</option>
+          <option value="triade">Som: Tríade Forte</option>
+          <option value="gongo">Som: Gongo Suave</option>
+        </select>
+        <button id="btnTestarSom" class="btn" type="button">Testar</button>
         <button id="btnToggleCols" class="btn muted-active" type="button">Mostrar Fila & Histórico</button>
         <button id="btnSom" class="btn primary-green" type="button">Ativar Som da TV</button>
       </div>
@@ -362,19 +369,44 @@
 
     const el = (id) => document.getElementById(id);
 
-    function chime() {
-      if (!audioUnlocked) return;
+    function playTone(ctx, freq, startOffset, duration, type = "sine", peakGain = 0.22) {
+      const now = ctx.currentTime + startOffset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    }
+
+    function chime(force = false) {
+      if (!audioUnlocked && !force) return;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = 740;
-        gain.gain.value = 0.09;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.25);
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const estilo = el("somEstilo")?.value || "dingdong";
+
+        if (estilo === "dingdong") {
+          playTone(ctx, 659.25, 0.00, 0.35, "triangle", 0.28);
+          playTone(ctx, 493.88, 0.24, 0.55, "sine", 0.26);
+        } else if (estilo === "duplo") {
+          playTone(ctx, 880.00, 0.00, 0.16, "triangle", 0.26);
+          playTone(ctx, 1174.66, 0.18, 0.32, "triangle", 0.28);
+        } else if (estilo === "triade") {
+          playTone(ctx, 523.25, 0.00, 0.14, "sawtooth", 0.14);
+          playTone(ctx, 659.25, 0.13, 0.14, "sawtooth", 0.14);
+          playTone(ctx, 783.99, 0.26, 0.36, "triangle", 0.28);
+        } else {
+          playTone(ctx, 220.00, 0.00, 0.65, "triangle", 0.30);
+          playTone(ctx, 440.00, 0.02, 0.35, "sine", 0.12);
+        }
       } catch (e) {}
     }
 
@@ -395,8 +427,15 @@
     el("btnSom").onclick = (e) => {
       audioUnlocked = true;
       e.target.textContent = "Som Ativo ✓";
-      chime();
+      chime(true);
       if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+    };
+
+    el("btnTestarSom").onclick = () => {
+      audioUnlocked = true;
+      el("btnSom").textContent = "Som Ativo ✓";
+      chime(true);
+      setTimeout(() => falarChamada("Roberto"), 550);
     };
 
     el("btnToggleCols").onclick = (e) => {
@@ -505,7 +544,7 @@
         const key = `${atual.id}_${atual.chamado_em}`;
         if (lastChamadoKey && lastChamadoKey !== key) {
           chime();
-          setTimeout(() => falarChamada(atual.primeiro_nome), 320);
+          setTimeout(() => falarChamada(atual.primeiro_nome), 550);
           const hero = el("heroCard");
           hero.classList.remove("flash");
           void hero.offsetWidth;
