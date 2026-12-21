@@ -1,4 +1,4 @@
-export const BATEU_CONFIG = {
+﻿export const BATEU_CONFIG = {
   SUPABASE_URL: "https://kgadsjpqyywfiyjgabdz.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_UUGCt38LGJOId2bIG8nltA_DbcpVZ8u",
   PUBLIC_URL: `${location.origin}/index.html`,
