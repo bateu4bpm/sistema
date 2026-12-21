@@ -8,43 +8,62 @@
     :root { --bg:#000; --panel:#111; --line:#27272a; --txt:#f4f4f5; --mut:#a1a1aa; --ok:#22c55e; --warn:#f59e0b; }
     * { box-sizing:border-box; }
     body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; padding:16px; }
-    .frame { width:100%; max-width:560px; margin:0 auto; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; overflow-wrap:anywhere; }
-    .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+    .frame { width:100%; max-width:580px; margin:0 auto; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px; overflow-wrap:anywhere; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
     .field { margin-bottom:12px; }
-    label { display:block; font-size:12px; color:var(--mut); margin-bottom:4px; }
+    label { display:block; font-size:12px; color:var(--mut); margin-bottom:5px; }
     input, select, button { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#09090b; color:var(--txt); font-size:14px; }
-    input[type="date"] { color-scheme: dark; }
-    button.active { border-color:var(--ok); outline:1px solid var(--ok); }
+    input[type="date"] { color-scheme:dark; }
+    button.mode-btn { cursor:pointer; }
+    button.active { border-color:#22c55e; background:#052e16; color:#bbf7d0; font-weight:700; }
     button.primary { background:var(--ok); color:#052e16; font-weight:700; border:none; cursor:pointer; }
     button.primary:disabled { opacity:.45; cursor:not-allowed; }
-    .box { margin-top:12px; padding:12px; border-radius:8px; border:1px solid var(--line); background:#09090b; font-size:13px; white-space:pre-line; }
+    .box { margin-top:12px; margin-bottom:12px; padding:12px; border-radius:8px; border:1px solid var(--line); background:#09090b; font-size:13px; white-space:pre-line; }
     .warn { border-color:var(--warn); color:#fde68a; }
-    .hidden { display:none; }
+    .okbox { border-color:#22c55e; color:#bbf7d0; }
+    .hidden { display:none !important; }
+    .chk-item { display:flex !important; gap:10px; align-items:flex-start; margin-bottom:8px; color:#f4f4f5 !important; cursor:pointer; }
+    .chk-item input[type="checkbox"] { width:18px; height:18px; margin:2px 0 0 0; flex:0 0 18px; accent-color:#22c55e; cursor:pointer; }
   </style>
 </head>
 <body>
   <main class="frame">
-    <h1 id="titulo">BATEUFlow — Agendamento</h1>
+    <h1 id="titulo" style="margin:0 0 14px 0;">BATEUFlow — Agendamento</h1>
     <div id="bannerReag" class="box warn hidden"></div>
 
     <div class="row">
-      <button type="button" id="btnEnv" class="active">Sou o Envolvido</button>
-      <button type="button" id="btnAss">Sou Assessoria / Adv.</button>
+      <button type="button" id="btnEnv" class="mode-btn active">Sou o Envolvido</button>
+      <button type="button" id="btnAss" class="mode-btn">Sou Assessoria / Adv.</button>
     </div>
 
     <form id="form">
-      <section id="secAss" class="hidden">
-        <div class="field"><label>Nome do Representante / Escritório</label><input name="ass_nome" /></div>
-        <div class="row">
-          <div class="field"><label>Documento</label>
-            <select name="ass_doc_tipo"><option>OAB</option><option>CPF</option><option>CNPJ</option></select>
-          </div>
-          <div class="field"><label>Número</label><input name="ass_doc_num" /></div>
+      <section id="secAss" class="box hidden">
+        <div class="field">
+          <label>Nome do Representante / Escritório</label>
+          <input name="ass_nome" placeholder="Ex.: Dr. João Silva / Escritório XYZ" />
         </div>
-        <div class="field"><label>WhatsApp da Assessoria</label><input name="ass_zap" inputmode="tel" /></div>
+        <div class="row">
+          <div class="field">
+            <label>Documento</label>
+            <select name="ass_doc_tipo">
+              <option value="OAB">OAB</option>
+              <option value="CPF">CPF</option>
+              <option value="CNPJ">CNPJ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Número</label>
+            <input name="ass_doc_num" placeholder="Ex.: OAB/PR 12345" />
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>WhatsApp da Assessoria</label>
+          <input name="ass_zap" inputmode="tel" placeholder="44999999999" />
+        </div>
       </section>
 
-      <div class="field"><label>Tipo de Atendimento</label>
+      <div class="field">
+        <label>Tipo de Atendimento</label>
         <select id="tipoSlug" name="tipo_slug">
           <option value="confeccao_presencial">Confecção Presencial de Bateu (50 min)</option>
           <option value="retirada_presencial">Retirada de Documentação (10 min)</option>
@@ -52,30 +71,44 @@
         </select>
       </div>
 
-      <div class="field"><label>Nome Completo do Envolvido</label><input name="nome" required /></div>
-      <div class="row">
-        <div class="field"><label>CPF</label><input id="cpfInp" name="cpf" inputmode="numeric" required /></div>
-        <div class="field"><label>Nº do B.A.T.E.U.</label><input name="bateu" /></div>
+      <div class="field">
+        <label>Nome Completo do Envolvido</label>
+        <input name="nome" required placeholder="Nome completo" />
       </div>
-      <div class="field"><label>WhatsApp do Envolvido</label><input name="zap" inputmode="tel" required /></div>
 
-      <section id="secChecklist" class="box hidden"></section>
+      <div class="row">
+        <div class="field">
+          <label>CPF</label>
+          <input id="cpfInp" name="cpf" inputmode="numeric" required placeholder="Somente números" />
+        </div>
+        <div class="field">
+          <label>Nº do B.A.T.E.U.</label>
+          <input name="bateu" placeholder="Ex.: 2026-000101" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>WhatsApp do Envolvido</label>
+        <input name="zap" inputmode="tel" required placeholder="44999999999" />
+      </div>
+
+      <section id="secChecklist" class="box"></section>
       <div id="alertaDocs" class="box warn hidden"></div>
 
-      <section id="secAgenda" class="hidden">
-        <div class="row">
-          <div class="field">
-            <label>Data</label>
+      <section id="secAgenda" class="box">
+        <div class="row" style="margin-bottom:0;">
+          <div class="field" style="margin-bottom:0;">
+            <label>Data do Atendimento</label>
             <input id="dataInp" type="date" name="data_agenda" />
           </div>
-          <div class="field">
+          <div class="field" style="margin-bottom:0;">
             <label>Horários Disponíveis</label>
             <select id="horaSel" name="hora_agenda" disabled>
-              <option value="">Escolha uma data primeiro</option>
+              <option value="">Escolha uma data</option>
             </select>
           </div>
         </div>
-        <small id="infoGrade" class="hidden" style="color:#fde68a;display:block;margin-bottom:10px;"></small>
+        <div id="infoGrade" class="warn" style="background:none;border:none;padding:8px 0 0 0;font-size:12px;"></div>
       </section>
 
       <button id="btnSubmit" class="primary" type="submit" disabled>Confirmar</button>
@@ -93,20 +126,30 @@
     const tokenReag = params.get("reagendar");
 
     const DOCS = {
-      confeccao_presencial: ["RG ou CNH original", "CRLV do veículo", "Dados/fotos do ocorrido e Nº do B.A.T.E.U."],
-      retirada_presencial: ["Documento de identificação e protocolo/Nº do B.A.T.E.U."]
+      confeccao_presencial: [
+        "RG ou CNH original",
+        "CRLV do veículo",
+        "Dados/fotos do ocorrido e Nº do B.A.T.E.U."
+      ],
+      retirada_presencial: [
+        "Documento de identificação e protocolo/Nº do B.A.T.E.U."
+      ]
     };
 
-    const DURACAO_MIN = {
-      confeccao_presencial: 50,
-      retirada_presencial: 10
-    };
+    const GRADE_PADRAO = [
+      { dia_semana: 0, ativo: false, hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: null, intervalo_fim: null },
+      { dia_semana: 1, ativo: true,  hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: "11:30", intervalo_fim: "13:30" },
+      { dia_semana: 2, ativo: true,  hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: "11:30", intervalo_fim: "13:30" },
+      { dia_semana: 3, ativo: true,  hora_inicio: "08:00", hora_fim: "12:00", intervalo_inicio: null, intervalo_fim: null },
+      { dia_semana: 4, ativo: true,  hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: "11:30", intervalo_fim: "13:30" },
+      { dia_semana: 5, ativo: true,  hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: "11:30", intervalo_fim: "13:30" },
+      { dia_semana: 6, ativo: false, hora_inicio: "08:00", hora_fim: "17:30", intervalo_inicio: null, intervalo_fim: null }
+    ];
 
     let ehAss = false;
     let checklistOk = false;
-    let grade = [];
+    let grade = [...GRADE_PADRAO];
     let bloqueios = [];
-    let tiposMap = {};
 
     const el = (id) => document.getElementById(id);
     const form = el("form");
@@ -136,8 +179,9 @@
       el("secAss").classList.toggle("hidden", !v);
       renderChecklist();
     }
-    el("btnEnv").onclick = () => setAss(false);
-    el("btnAss").onclick = () => setAss(true);
+
+    el("btnEnv").addEventListener("click", () => setAss(false));
+    el("btnAss").addEventListener("click", () => setAss(true));
 
     function syncSubmitState() {
       const tipo = el("tipoSlug").value;
@@ -165,17 +209,23 @@
         return;
       }
 
+      secAgenda.classList.remove("hidden");
       const itens = [...(DOCS[tipo] || [])];
       if (ehAss) itens.push("Procuração ou autorização do envolvido");
+
       secChk.classList.remove("hidden");
       secChk.replaceChildren();
 
+      const tituloChk = document.createElement("div");
+      tituloChk.textContent = "Documentos obrigatórios (marque todos para liberar os horários):";
+      tituloChk.style.cssText = "font-weight:700;margin-bottom:8px;color:#f4f4f5;";
+      secChk.appendChild(tituloChk);
+
       const cbs = itens.map((txt) => {
         const lbl = document.createElement("label");
-        lbl.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:6px;color:#f4f4f5;";
+        lbl.className = "chk-item";
         const cb = document.createElement("input");
         cb.type = "checkbox";
-        cb.style.width = "auto";
         const sp = document.createElement("span");
         sp.textContent = txt;
         lbl.append(cb, sp);
@@ -185,27 +235,26 @@
 
       const check = () => {
         checklistOk = cbs.every((c) => c.checked);
-        secAgenda.classList.toggle("hidden", !checklistOk);
         alerta.textContent = "Sem a confirmação dos documentos, o agendamento não será liberado. Caso a pessoa não leve os documentos no dia, será necessário reagendar.";
         alerta.classList.toggle("hidden", checklistOk);
-        if (checklistOk && el("dataInp").value) {
-          carregarHorariosDisponiveis();
-        }
         syncSubmitState();
       };
+
       cbs.forEach((c) => c.addEventListener("change", check));
       check();
     }
 
     async function loadRules() {
-      const [g, b, t] = await Promise.all([
-        sb.from("config_funcionamento").select("*"),
-        sb.from("bloqueios_agenda").select("*"),
-        sb.from("tipos_atendimento").select("slug, duracao_min")
-      ]);
-      grade = g.data || [];
-      bloqueios = b.data || [];
-      tiposMap = Object.fromEntries((t.data || []).map((x) => [x.slug, x.duracao_min]));
+      try {
+        const [g, b] = await Promise.all([
+          sb.from("config_funcionamento").select("*"),
+          sb.from("bloqueios_agenda").select("*")
+        ]);
+        if (g.data && g.data.length) grade = g.data;
+        if (b.data) bloqueios = b.data;
+      } catch (e) {
+        console.warn("Usando grade padrão:", e);
+      }
     }
 
     async function carregarHorariosDisponiveis() {
@@ -217,7 +266,7 @@
       sel.replaceChildren();
       sel.value = "";
       sel.disabled = true;
-      info.classList.add("hidden");
+      info.textContent = "";
       syncSubmitState();
 
       if (!ymd || tipo === "retirada_online") return;
@@ -225,13 +274,11 @@
       const hoje = localDateStr();
       if (ymd < hoje) {
         info.textContent = "Escolha uma data a partir de hoje.";
-        info.classList.remove("hidden");
         return;
       }
 
       if (isFixedHoliday(ymd)) {
         info.textContent = "Feriado nacional: sem horários disponíveis.";
-        info.classList.remove("hidden");
         return;
       }
 
@@ -241,7 +288,6 @@
 
       if (!cfg || !cfg.ativo) {
         info.textContent = "Sem atendimento neste dia da semana.";
-        info.classList.remove("hidden");
         return;
       }
 
@@ -249,43 +295,40 @@
       const fimDia = toMin(cfg.hora_fim);
       const intIni = cfg.intervalo_inicio ? toMin(cfg.intervalo_inicio) : null;
       const intFim = cfg.intervalo_fim ? toMin(cfg.intervalo_fim) : null;
-      const duracao = DURACAO_MIN[tipo] || tiposMap[tipo] || 30;
-      const passo = tipo === "confeccao_presencial" ? 50 : 10;
+      const duracao = tipo === "confeccao_presencial" ? 50 : 10;
+      const passo = duracao;
 
-      const diaStartIso = `${ymd}T00:00:00-03:00`;
-      const diaEndIso = `${ymd}T23:59:59-03:00`;
+      let intervalosOcupados = [];
+      try {
+        const { data: ocupados } = await sb
+          .from("atendimentos")
+          .select("tipo_slug, data_hora_agendada, status")
+          .gte("data_hora_agendada", `${ymd}T00:00:00-03:00`)
+          .lte("data_hora_agendada", `${ymd}T23:59:59-03:00`)
+          .in("status", ["aguardando", "chamado", "em_atendimento", "confeccao_realizada"]);
 
-      const { data: ocupados } = await sb
-        .from("atendimentos")
-        .select("tipo_slug, data_hora_agendada, status")
-        .gte("data_hora_agendada", diaStartIso)
-        .lte("data_hora_agendada", diaEndIso)
-        .in("status", ["aguardando", "chamado", "em_atendimento", "confeccao_realizada"]);
-
-      const intervalosOcupados = (ocupados || [])
-        .filter((r) => r.data_hora_agendada)
-        .map((r) => {
-          const dt = new Date(r.data_hora_agendada);
-          const ini = dt.getHours() * 60 + dt.getMinutes();
-          const dur = DURACAO_MIN[r.tipo_slug] || tiposMap[r.tipo_slug] || 30;
-          return [ini, ini + dur];
-        });
+        intervalosOcupados = (ocupados || [])
+          .filter((r) => r.data_hora_agendada)
+          .map((r) => {
+            const dt = new Date(r.data_hora_agendada);
+            const ini = dt.getHours() * 60 + dt.getMinutes();
+            const dur = r.tipo_slug === "confeccao_presencial" ? 50 : 10;
+            return [ini, ini + dur];
+          });
+      } catch (e) {}
 
       const bloqueiosDia = bloqueios.filter((b) => ymd >= b.data_inicio && ymd <= b.data_fim);
-      const agoraMins = ymd === hoje ? (new Date().getHours() * 60 + new Date().getMinutes() + 15) : -1;
+      const agoraMins = ymd === hoje ? (new Date().getHours() * 60 + new Date().getMinutes() + 10) : -1;
 
       const slots = [];
       for (let t = inicioDia; t + duracao <= fimDia; t += passo) {
         const fimSlot = t + duracao;
-
         if (t < agoraMins) continue;
         if (intIni !== null && intFim !== null && t < intFim && fimSlot > intIni) continue;
 
         const bloqueado = bloqueiosDia.some((b) => {
           if (!b.hora_inicio || !b.hora_fim) return true;
-          const bIni = toMin(b.hora_inicio);
-          const bFim = toMin(b.hora_fim);
-          return t < bFim && fimSlot > bIni;
+          return t < toMin(b.hora_fim) && fimSlot > toMin(b.hora_inicio);
         });
         if (bloqueado) continue;
 
@@ -301,7 +344,6 @@
         opt.textContent = "Sem horários livres";
         sel.appendChild(opt);
         info.textContent = "Não há horários disponíveis para essa data.";
-        info.classList.remove("hidden");
         return;
       }
 
@@ -324,6 +366,7 @@
       renderChecklist();
       if (el("dataInp").value) carregarHorariosDisponiveis();
     });
+
     el("dataInp").min = localDateStr();
     el("dataInp").addEventListener("change", carregarHorariosDisponiveis);
     el("horaSel").addEventListener("change", syncSubmitState);
@@ -331,7 +374,7 @@
     if (tokenReag) {
       el("titulo").textContent = "BATEUFlow — Reagendamento";
       el("bannerReag").classList.remove("hidden");
-      el("bannerReag").textContent = "Reagendamento identificado. Escolha a nova data/hora sem duplicar seu cadastro.";
+      el("bannerReag").textContent = "Reagendamento identificado. Escolha a nova data e horário.";
     }
 
     form.onsubmit = async (e) => {
@@ -341,10 +384,17 @@
       const cpf = onlyDigits(fd.get("cpf"));
       const zap = onlyDigits(fd.get("zap"));
       const resBox = el("resultado");
-      resBox.classList.remove("hidden");
+      resBox.classList.remove("hidden", "okbox", "warn");
 
       if (cpf.length !== 11 || zap.length < 10) {
+        resBox.classList.add("warn");
         resBox.textContent = "Verifique CPF (11 dígitos) e WhatsApp.";
+        return;
+      }
+
+      if (tipo !== "retirada_online" && !checklistOk) {
+        resBox.classList.add("warn");
+        resBox.textContent = "Marque todos os documentos obrigatórios antes de confirmar.";
         return;
       }
 
@@ -353,6 +403,7 @@
         const ymd = fd.get("data_agenda");
         const hm = fd.get("hora_agenda");
         if (!ymd || !hm) {
+          resBox.classList.add("warn");
           resBox.textContent = "Escolha uma data e um horário disponível.";
           return;
         }
@@ -365,4 +416,40 @@
 
       const { data: saved, error } = await sb.rpc("criar_ou_reagendar_atendimento", {
         p_tipo_slug: tipo,
-        p_
+        p_eh_assessoria: ehAss,
+        p_assessor_nome: fd.get("ass_nome"),
+        p_assessor_doc_tipo: fd.get("ass_doc_tipo"),
+        p_assessor_doc_numero: fd.get("ass_doc_num"),
+        p_assessor_whatsapp: fd.get("ass_zap"),
+        p_nome_completo: fd.get("nome"),
+        p_cpf: cpf,
+        p_whatsapp: zap,
+        p_numero_bateu: fd.get("bateu"),
+        p_data_hora: isoDt,
+        p_checklist_ok: tipo !== "retirada_online",
+        p_token_reag: tokenReag || null
+      });
+
+      if (error) {
+        resBox.classList.add("warn");
+        resBox.textContent = `Erro ao salvar: ${error.message}`;
+        return;
+      }
+
+      const row = saved?.[0];
+      const sit = chk?.[0]?.situacao || "novo";
+      resBox.classList.add("okbox");
+
+      if (tipo === "retirada_online") {
+        resBox.textContent = `Solicitação registrada (${row?.modo || sit}). O B.A.T.E.U. será enviado para o WhatsApp cadastrado em até 2 dias úteis.`;
+      } else {
+        resBox.textContent = `Agendamento confirmado (${row?.modo || sit}) para ${fd.get("data_agenda")} às ${fd.get("hora_agenda")}.\nProtocolo: ${row?.token_reagendamento || "-"}`;
+        carregarHorariosDisponiveis();
+      }
+    };
+
+    renderChecklist();
+    loadRules();
+  </script>
+</body>
+</html>
