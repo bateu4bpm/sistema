@@ -5,163 +5,146 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>BATEUFlow — Display</title>
   <style>
-    * { box-sizing: border-box; }
+    * { box-sizing:border-box; }
     html, body {
-      margin: 0;
-      height: 100%;
-      background: #000000;
-      color: #f4f4f5;
-      font-family: system-ui, -apple-system, sans-serif;
-      overflow: hidden;
+      margin:0;
+      height:100%;
+      background:#000000;
+      color:#f4f4f5;
+      font-family:system-ui,-apple-system,sans-serif;
+      overflow:hidden;
     }
     .tv {
-      height: 100vh;
-      padding: 2.5vh 3vw;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-      gap: 16px;
+      height:100vh;
+      padding:2.5vh 3vw;
+      display:grid;
+      grid-template-rows:auto 1fr auto;
+      gap:16px;
     }
     .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid #27272a;
-      padding-bottom: 10px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      border-bottom:1px solid #27272a;
+      padding-bottom:10px;
     }
-    .brand { font-size: 20px; font-weight: 800; letter-spacing: 0.04em; color: #e4e4e7; }
-    .controls { display: flex; gap: 8px; align-items: center; }
+    .brand { font-size:20px; font-weight:800; letter-spacing:0.04em; color:#e4e4e7; }
+    .controls { display:flex; gap:8px; align-items:center; }
     .btn {
-      padding: 7px 12px;
-      background: #18181b;
-      color: #e4e4e7;
-      border: 1px solid #3f3f46;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 13px;
+      padding:7px 12px;
+      background:#18181b;
+      color:#e4e4e7;
+      border:1px solid #3f3f46;
+      border-radius:8px;
+      cursor:pointer;
+      font-size:13px;
     }
-    .btn.active { border-color: #22c55e; color: #86efac; }
+    .btn.active { border-color:#22c55e; color:#86efac; }
     .status-dot {
-      font-size: 12px;
-      color: #a1a1aa;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      font-size:12px;
+      color:#a1a1aa;
+      display:flex;
+      align-items:center;
+      gap:6px;
     }
     .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #22c55e;
-      display: inline-block;
+      width:8px;
+      height:8px;
+      border-radius:50%;
+      background:#22c55e;
+      display:inline-block;
     }
 
     .grid-main {
-      display: grid;
-      grid-template-columns: 1fr 1.6fr 1fr;
-      gap: 16px;
-      min-height: 0;
+      display:grid;
+      grid-template-columns:1fr 1.6fr 1fr;
+      gap:16px;
+      min-height:0;
     }
-    .grid-main.solo { grid-template-columns: 1fr; }
-    .grid-main.solo .side-col { display: none; }
+    .grid-main.solo { grid-template-columns:1fr; }
+    .grid-main.solo .side-col { display:none; }
 
     .hero {
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      border: 2px solid #27272a;
-      border-radius: 20px;
-      padding: 32px;
-      background: #09090b;
-      text-align: center;
+      display:flex;
+      flex-direction:column;
+      justify-content:center;
+      border:2px solid #27272a;
+      border-radius:20px;
+      padding:32px;
+      background:#09090b;
+      text-align:center;
     }
-    .hero.flash {
-      animation: pulseCall 1.2s ease-out 2;
-    }
+    .hero.flash { animation:pulseCall 1.2s ease-out 2; }
     @keyframes pulseCall {
-      0% { border-color: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
-      70% { border-color: #22c55e; box-shadow: 0 0 0 18px rgba(34, 197, 94, 0); }
-      100% { border-color: #27272a; box-shadow: none; }
+      0% { border-color:#22c55e; box-shadow:0 0 0 0 rgba(34, 197, 94, 0.55); }
+      70% { border-color:#22c55e; box-shadow:0 0 0 18px rgba(34, 197, 94, 0); }
+      100% { border-color:#27272a; box-shadow:none; }
     }
     .label-hero {
-      font-size: 15px;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: #86efac;
-      margin-bottom: 10px;
-      font-weight: 700;
+      font-size:15px;
+      letter-spacing:0.14em;
+      text-transform:uppercase;
+      color:#86efac;
+      margin-bottom:10px;
+      font-weight:700;
     }
     .primeiro {
-      font-size: clamp(46px, 6.5vw, 96px);
-      font-weight: 900;
-      letter-spacing: -0.02em;
-      line-height: 1.05;
-      color: #fff;
+      font-size:clamp(46px, 6.5vw, 96px);
+      font-weight:900;
+      letter-spacing:-0.02em;
+      line-height:1.05;
+      color:#fff;
     }
     .frame {
-      display: inline-block;
-      margin: 18px auto 0;
-      border: 2px solid #22c55e;
-      color: #86efac;
-      padding: 8px 18px;
-      border-radius: 12px;
-      font-size: clamp(18px, 2vw, 28px);
-      font-weight: 700;
+      display:inline-block;
+      margin:18px auto 0;
+      border:2px solid #22c55e;
+      color:#86efac;
+      padding:8px 18px;
+      border-radius:12px;
+      font-size:clamp(18px, 2vw, 28px);
+      font-weight:700;
     }
     .sub {
-      margin-top: 16px;
-      font-size: clamp(16px, 1.8vw, 24px);
-      color: #d4d4d8;
+      margin-top:16px;
+      font-size:clamp(16px, 1.8vw, 24px);
+      color:#d4d4d8;
     }
 
     .side-col {
-      display: flex;
-      flex-direction: column;
-      border: 1px solid #27272a;
-      border-radius: 16px;
-      background: #09090b;
-      padding: 16px;
-      min-height: 0;
-      overflow: hidden;
+      display:flex;
+      flex-direction:column;
+      border:1px solid #27272a;
+      border-radius:16px;
+      background:#09090b;
+      padding:16px;
+      min-height:0;
+      overflow:hidden;
     }
     .col-title {
-      font-size: 14px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #a1a1aa;
-      border-bottom: 1px solid #27272a;
-      padding-bottom: 10px;
-      margin-bottom: 10px;
+      font-size:14px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:0.08em;
+      color:#a1a1aa;
+      border-bottom:1px solid #27272a;
+      padding-bottom:10px;
+      margin-bottom:10px;
     }
-    .col-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      overflow: hidden;
-    }
-    .item {
-      border: 1px solid #27272a;
-      border-radius: 10px;
-      padding: 10px 12px;
-      background: #000;
-    }
-    .item-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .item-name { font-size: 18px; font-weight: 700; color: #f4f4f5; }
-    .item-time { font-size: 13px; color: #86efac; font-weight: 600; }
-    .item-sub { font-size: 13px; color: #a1a1aa; margin-top: 3px; }
-    .empty { color: #52525b; font-size: 14px; padding: 12px 0; }
+    .col-list { display:flex; flex-direction:column; gap:10px; overflow:hidden; }
+    .item { border:1px solid #27272a; border-radius:10px; padding:10px 12px; background:#000; }
+    .item-top { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+    .item-name { font-size:18px; font-weight:700; color:#f4f4f5; }
+    .item-time { font-size:13px; color:#86efac; font-weight:600; }
+    .item-sub { font-size:13px; color:#a1a1aa; margin-top:3px; }
+    .empty { color:#52525b; font-size:14px; padding:12px 0; }
 
     .footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: #71717a;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      font-size:12px;
+      color:#71717a;
     }
   </style>
 </head>
@@ -177,13 +160,11 @@
     </header>
 
     <main id="gridMain" class="grid-main">
-      <!-- PRÓXIMOS -->
       <section class="side-col">
         <div class="col-title">Próximos da Fila</div>
         <div id="listaProximos" class="col-list"></div>
       </section>
 
-      <!-- CHAMANDO AGORA -->
       <section id="heroCard" class="hero">
         <div class="label-hero">Chamando Agora</div>
         <div id="primeiroNome" class="primeiro">AGUARDANDO</div>
@@ -191,7 +172,6 @@
         <div id="linhaSec" class="sub">Recepção pronta</div>
       </section>
 
-      <!-- JÁ CHAMADOS -->
       <section class="side-col">
         <div class="col-title">Últimos Chamados</div>
         <div id="listaChamados" class="col-list"></div>
@@ -230,11 +210,29 @@
       } catch (e) {}
     }
 
+    function falarChamada(nome) {
+      if (!audioUnlocked || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(`Próximo, ${nome}`);
+        utter.lang = "pt-BR";
+        utter.rate = 1.0;
+        utter.pitch = 1.0;
+        const voices = window.speechSynthesis.getVoices();
+        const ptVoice = voices.find((v) => /pt[-_]BR/i.test(v.lang));
+        if (ptVoice) utter.voice = ptVoice;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
     el("btnSom").onclick = (e) => {
       audioUnlocked = true;
       e.target.textContent = "Som Ativo ✓";
       e.target.classList.add("active");
       chime();
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.getVoices();
+      }
     };
 
     el("btnToggleCols").onclick = (e) => {
@@ -301,12 +299,10 @@
 
       const rows = data || [];
 
-      // 1. Já chamados / Chamando agora (ordenado do mais recente para o mais antigo)
       const chamados = rows
         .filter((r) => r.chamado_em !== null && ["chamado", "em_atendimento", "confeccao_realizada", "finalizado"].includes(r.status))
         .sort((a, b) => new Date(b.chamado_em) - new Date(a.chamado_em));
 
-      // 2. Próximos da fila (status aguardando)
       const proximos = rows
         .filter((r) => r.status === "aguardando")
         .sort((a, b) => {
@@ -322,6 +318,7 @@
         const key = `${atual.id}_${atual.chamado_em}`;
         if (lastChamadoKey && lastChamadoKey !== key) {
           chime();
+          setTimeout(() => falarChamada(atual.primeiro_nome), 320);
           const hero = el("heroCard");
           hero.classList.remove("flash");
           void hero.offsetWidth;
@@ -338,12 +335,10 @@
       renderLista(el("listaChamados"), chamados.slice(1, 7), false);
     }
 
-    // Relógio
     setInterval(() => {
       el("relogio").textContent = new Date().toLocaleString("pt-BR");
     }, 1000);
 
-    // Carga inicial + Realtime + Fallback polling a cada 3 segundos
     loadDisplay();
     setInterval(loadDisplay, 3000);
 
