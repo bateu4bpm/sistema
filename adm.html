@@ -167,7 +167,6 @@
   <script type="module">
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     import { BATEU_CONFIG } from "./shared/config.js";
-    import { buildWhatsAppUrl, formatBrDateTime } from "./shared/utils.js";
 
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
     let tabAtual = "fila";
@@ -177,6 +176,21 @@
     let cacheFila = [];
 
     const el = (id) => document.getElementById(id);
+
+    function formatBrDateTimeLocal(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      const data = d.toLocaleDateString("pt-BR");
+      const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      return `${data} • ${hora}`;
+    }
+
+    function buildZapUrlLocal(phone, text) {
+      const digits = String(phone || "").replace(/\D/g, "");
+      const num = digits.startsWith("55") ? digits : `55${digits}`;
+      return `https://wa.me/${num}?text=${encodeURIComponent(text || "")}`;
+    }
 
     function showMsg(txt) {
       const m = el("acaoMsg");
@@ -234,7 +248,7 @@
       });
     }
 
-    async function executarChamada(row, { forcarEncaixe = false, encadearProximo = false } = {}) {
+    async function executarChamada(row, { forcarEncaixe = false } = {}) {
       const tentativasAtuais = Number(row.tentativas_chamada || 0);
 
       // Regra: chamado 3x; na 4ª vez vira faltante e já chama o próximo da lista
@@ -245,7 +259,7 @@
 
         const proximos = sortFila(cacheFila.filter((r) => r.id !== row.id && r.status === "aguardando"));
         if (proximos.length > 0) {
-          await executarChamada(proximos[0], { encadearProximo: false });
+          await executarChamada(proximos[0]);
         }
         return;
       }
@@ -257,11 +271,6 @@
         tentativas_chamada: novaTentativa,
         atendente_id: atendenteAtual?.id || null
       };
-
-      if (forcarEncaixe) {
-        const minOrdem = cacheFila.reduce((acc, r) => Math.min(acc, Number(r.ordem_fila || 0)), 0);
-        updatePayload.ordem_fila = minOrdem - 1;
-      }
 
       const { error } = await sb.from("atendimentos").update(updatePayload).eq("id", row.id);
       if (error) {
@@ -279,7 +288,6 @@
       const sufixo = forcarEncaixe ? " (encaixe na frente)" : "";
       showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada)${sufixo}.`);
       await render();
-      if (encadearProximo) await render();
     }
 
     async function chamarProximoInteligente() {
@@ -291,13 +299,11 @@
       }
 
       const primeiro = fila[0];
-      // Se o próximo da fila for retirada presencial ou online, prioriza encaixe na frente
       if (isEncaixeTipo(primeiro.tipo_slug)) {
         await executarChamada(primeiro, { forcarEncaixe: true });
         return;
       }
 
-      // Se o primeiro for confecção, verifica se há retirada encaixável logo atrás para agilizar
       const encaixavel = fila.find((r) => isEncaixeTipo(r.tipo_slug));
       if (encaixavel && fila.length > 1 && confirm(`O próximo é confecção (${primeiro.nome_completo}). Deseja encaixar ${encaixavel.nome_completo} (${encaixavel.tipo_slug}) na frente?`)) {
         await executarChamada(encaixavel, { forcarEncaixe: true });
@@ -332,7 +338,7 @@
           main.className = "item-main";
           main.textContent = `${n.nome_completo} • ${n.template_slug} • ${n.status_envio}`;
           const a = document.createElement("a");
-          a.href = buildWhatsAppUrl(n.destinatario_whatsapp, `BATEUFlow: ${n.template_slug} — ${n.link_reagendar || ""}`);
+          a.href = buildZapUrlLocal(n.destinatario_whatsapp, `BATEUFlow: ${n.template_slug} — ${n.link_reagendar || ""}`);
           a.target = "_blank";
           a.rel = "noopener";
           a.textContent = "Abrir WhatsApp";
@@ -384,7 +390,7 @@
         const head = document.createElement("div");
         head.className = "item-head";
         const pos = `${idx + 1}°`;
-        const quando = r.data_hora_agendada ? formatBrDateTime(r.data_hora_agendada) : "Sem horário (online)";
+        const quando = r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "Sem horário (online)";
         head.textContent = `${pos} — ${quando} — ${r.nome_completo} — ${r.tipo_slug}`;
         if (isEncaixeTipo(r.tipo_slug)) {
           const tag = document.createElement("span");
