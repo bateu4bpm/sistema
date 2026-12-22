@@ -158,7 +158,7 @@
     <section id="secLogin" class="card" style="max-width:440px;margin:48px auto;">
       <h2 style="margin-top:0;">BATEUFlow ADM</h2>
       <form id="formLogin" onsubmit="return false;">
-        <div style="margin-bottom:10px;"><input id="loginEmail" name="email" type="email" placeholder="E-mail do admin" required style="width:100%;" /></div>
+        <div style="margin-bottom:10px;"><input id="loginEmail" name="email" type="email" value="bateuflow.4bpm@gmail.com" required style="width:100%;" /></div>
         <div style="margin-bottom:10px;"><input id="loginPass" name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
         <button id="btnLogin" class="ok" type="button" style="width:100%;">Entrar</button>
       </form>
@@ -222,6 +222,10 @@
       m.classList.remove("hidden");
     };
 
+    if (location.search.includes("email=") || location.search.includes("password=")) {
+      history.replaceState({}, "", location.pathname);
+    }
+
     window.addEventListener("error", (ev) => setLoginMsg("JS Error: " + (ev.message || ev.filename)));
     window.addEventListener("unhandledrejection", (ev) => setLoginMsg("Promise Error: " + (ev.reason?.message || ev.reason)));
 
@@ -233,7 +237,7 @@
         const supaMod = await import("https://esm.sh/@supabase/supabase-js@2");
         createClient = supaMod.createClient;
       } catch (e) {
-        setLoginMsg("Falha ao carregar SDK do Supabase (esm.sh): " + (e?.message || e));
+        setLoginMsg("Falha ao carregar SDK do Supabase: " + (e?.message || e));
         return;
       }
 
@@ -241,7 +245,7 @@
         const cfgMod = await import("./shared/config.js");
         BATEU_CONFIG = cfgMod.BATEU_CONFIG;
         if (!BATEU_CONFIG?.SUPABASE_URL || !BATEU_CONFIG?.SUPABASE_ANON_KEY) {
-          throw new Error("SUPABASE_URL ou SUPABASE_ANON_KEY ausentes em BATEU_CONFIG");
+          throw new Error("SUPABASE_URL ou SUPABASE_ANON_KEY ausentes");
         }
       } catch (e) {
         setLoginMsg("Falha ao carregar ./shared/config.js: " + (e?.message || e));
@@ -252,7 +256,7 @@
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          storageKey: "bateuflow_adm_auth_v3"
+          storageKey: "bateuflow_adm_auth_v4"
         }
       });
 
