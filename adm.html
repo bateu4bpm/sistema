@@ -1,283 +1,536 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#000000" />
-  <link rel="manifest" href="./manifest.json" />
   <title>BATEUFlow — ADM PWA</title>
   <style>
-    :root { --bg:#000; --card:#111; --line:#27272a; --txt:#f4f4f5; --mut:#a1a1aa; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
-    * { box-sizing:border-box; }
-    body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,sans-serif; padding:16px; }
-    .wrap { max-width:1120px; margin:0 auto; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
-    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-    .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
-    button, input, select { padding:9px 12px; border-radius:8px; border:1px solid var(--line); background:#09090b; color:var(--txt); font-size:13px; }
-    button { cursor:pointer; }
-    button.primary { background:var(--ok); color:#052e16; font-weight:700; border:none; }
-    button.warn { border-color:var(--warn); color:#fde68a; }
-    button.err { border-color:var(--err); color:#fecaca; }
-    .row { border-top:1px solid var(--line); padding:12px 0; display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; }
-    .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; border:1px solid var(--line); margin-right:6px; }
-    .hidden { display:none; }
+    :root {
+      --bg: #f4f6f5;
+      --panel: #ffffff;
+      --line: #dce3df;
+      --txt: #0f172a;
+      --mut: #475569;
+      --ok: #16a34a;
+      --err: #dc2626;
+      --warn: #d97706;
+      --dark: #1e293b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--txt);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: 18px;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .top {
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .brand-title { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 700;
+      margin-left: 8px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    button, input, select {
+      padding: 9px 13px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--txt);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button { cursor: pointer; }
+    button.active { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    button.ok { background: var(--ok); color: #ffffff; border-color: var(--ok); }
+    button.err { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    button.warn { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    button.dark { background: var(--dark); color: #ffffff; border-color: var(--dark); }
+    button.encaixe { background: #ecfdf5; color: #065f46; border-color: #6ee7b7; }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .search-inp { min-width: 280px; flex: 1; max-width: 440px; font-weight: 500; }
+    .item {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 4px;
+      border-bottom: 1px solid #e2e8f0;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .item:last-child { border-bottom: none; }
+    .item-main { min-width: 280px; flex: 1; }
+    .item-head { font-size: 15px; font-weight: 800; color: #0f172a; }
+    .item-meta { font-size: 12.5px; color: var(--mut); margin-top: 4px; }
+    .badge-encaixe {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      background: #dcfce7;
+      color: #166534;
+    }
+    .badge-reag { color: #b45309; font-weight: 800; }
+    .msg {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      font-size: 13px;
+      color: #0f172a;
+    }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <section id="loginSec" class="card" style="max-width:420px;margin:48px auto;">
-      <h1>BATEUFlow ADM</h1>
-      <form id="loginForm">
-        <div style="margin-bottom:10px;"><input id="userInp" placeholder="E-mail" value="kwgeral@gmail.com" required style="width:100%;" /></div>
-        <div style="margin-bottom:10px;"><input id="passInp" type="password" placeholder="Senha" required style="width:100%;" /></div>
-        <button class="primary" type="submit" style="width:100%;">Entrar</button>
+    <section id="secLogin" class="card" style="max-width:440px;margin:48px auto;">
+      <h2 style="margin-top:0;">BATEUFlow ADM</h2>
+      <form id="formLogin">
+        <div style="margin-bottom:10px;"><input name="email" type="email" value="kwgeral@gmail.com" required style="width:100%;" /></div>
+        <div style="margin-bottom:10px;"><input name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
+        <button class="ok" type="submit" style="width:100%;">Entrar</button>
       </form>
-      <p id="loginMsg" style="color:#fecaca;"></p>
+      <div id="loginMsg" class="msg hidden"></div>
     </section>
 
-    <main id="appSec" class="hidden">
-      <header class="card bar">
-        <div>
-          <strong>BATEUFlow ADM</strong>
-          <span id="turnoBadge" class="tag">Turno não aberto</span>
+    <section id="secApp" class="hidden">
+      <div class="card top">
+        <div class="row">
+          <span class="brand-title">BATEUFlow ADM</span>
+          <span id="turnoInfo" class="pill">Turno fechado</span>
         </div>
-        <div class="bar">
-          <button id="btnAbrirTurno" class="warn">Abrir Turno</button>
-          <button id="btnProximo" class="primary">PRÓXIMO ATENDIMENTO</button>
-          <button id="btnSair">Sair</button>
+        <div class="row">
+          <select id="turnoPeriodo"><option value="manha">MANHÃ</option><option value="tarde">TARDE</option></select>
+          <button id="btnAbrirTurno" class="warn" type="button">Abrir Turno</button>
+          <button id="btnProx" class="ok" type="button">PRÓXIMO ATENDIMENTO</button>
+          <button id="btnSair" class="err" type="button">Sair</button>
         </div>
-      </header>
+      </div>
 
-      <section id="turnoModal" class="card hidden">
-        <h3>Abertura de Turno (Dia Atual)</h3>
-        <div class="bar" style="justify-content:flex-start;">
-          <select id="turnoSel"><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
-          <input id="qtdAtendInp" type="number" min="1" value="2" style="width:90px;" />
-          <input id="obsTurnoInp" placeholder="Observação (ex.: baixa médica)" />
-          <button id="btnSalvarTurno" class="primary">Confirmar Turno</button>
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-tab="fila">Fila / Agenda</button>
+          <button class="tab" data-tab="confeccao">Confecção Realizada</button>
+          <button class="tab" data-tab="faltantes">Faltantes / Docs</button>
+          <button class="tab" data-tab="zap">Avisos WhatsApp</button>
+          <button class="tab" data-tab="bloqueios">Bloqueios / Feriados</button>
         </div>
-      </section>
 
-      <nav class="tabs">
-        <button data-tab="fila">Fila / Agenda</button>
-        <button data-tab="retirada">Confecção Realizada</button>
-        <button data-tab="faltantes">Faltantes / Docs</button>
-        <button data-tab="avisos">Avisos WhatsApp</button>
-        <button data-tab="bloqueios">Bloqueios / Feriados</button>
-      </nav>
+        <div id="filaToolbar" class="toolbar">
+          <input id="buscaSala" class="search-inp" type="search" placeholder="Quem está na sala? Buscar por nome, CPF ou B.A.T.E.U. (chamada livre)" />
+          <div class="row">
+            <button id="btnFiltroTodos" class="active" type="button">Todos</button>
+            <button id="btnFiltroEncaixe" class="encaixe" type="button">Encaixe Rápido (Retirada)</button>
+          </div>
+        </div>
 
-      <section id="listaSec" class="card"></section>
-    </main>
+        <div id="lista"></div>
+        <div id="acaoMsg" class="msg hidden"></div>
+      </div>
+    </section>
   </div>
 
   <script type="module">
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     import { BATEU_CONFIG } from "./shared/config.js";
-    import { waUrl, msgPosAtendimento, msgPendenciaDoc, msgReducaoEquipe, turnoFromDate } from "./shared/utils.js";
+    import { buildWhatsAppUrl, formatBrDateTime } from "./shared/utils.js";
 
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
     let tabAtual = "fila";
-    let rows = [];
-    let bloqueios = [];
-    let turnoAtivo = { turno: turnoFromDate(new Date()), qtd_atendentes: BATEU_CONFIG.PADRAO_ATENDENTES };
+    let filtroEncaixe = false;
+    let turnoAtual = null;
+    let atendenteAtual = null;
+    let cacheFila = [];
 
     const el = (id) => document.getElementById(id);
-    const todayYmd = () => new Date().toISOString().slice(0, 10);
 
-    function normalizeEmail(u) {
-      const s = String(u || "").trim();
-      return s.includes("@") ? s : `${s}@sistema.local`;
+    function showMsg(txt) {
+      const m = el("acaoMsg");
+      m.textContent = txt;
+      m.classList.remove("hidden");
     }
 
-    el("loginForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const { error } = await sb.auth.signInWithPassword({
-        email: normalizeEmail(el("userInp").value),
-        password: el("passInp").value
+    function isEncaixeTipo(tipoSlug) {
+      return tipoSlug === "retirada_presencial" || tipoSlug === "retirada_online";
+    }
+
+    function sortFila(rows) {
+      return [...rows].sort((a, b) => {
+        const oa = Number(a.ordem_fila || 0);
+        const ob = Number(b.ordem_fila || 0);
+        if (oa !== ob) return oa - ob;
+        const ta = a.data_hora_agendada ? new Date(a.data_hora_agendada).getTime() : Number.MAX_SAFE_INTEGER;
+        const tb = b.data_hora_agendada ? new Date(b.data_hora_agendada).getTime() : Number.MAX_SAFE_INTEGER;
+        if (ta !== tb) return ta - tb;
+        return new Date(a.created_at || 0) - new Date(b.created_at || 0);
       });
-      if (error) { el("loginMsg").textContent = error.message; return; }
-      boot();
-    };
-
-    el("btnSair").onclick = async () => { await sb.auth.signOut(); location.reload(); };
-
-    async function loadTurnoAtual() {
-      const turno = turnoFromDate(new Date());
-      const { data } = await sb.from("operacao_diaria").select("*").eq("data", todayYmd()).eq("turno", turno).maybeSingle();
-      if (data) {
-        turnoAtivo = data;
-        el("turnoBadge").textContent = `${data.turno.toUpperCase()} · ${data.qtd_atendentes} atendente(s)`;
-      } else {
-        el("turnoModal").classList.remove("hidden");
-      }
     }
 
-    el("btnAbrirTurno").onclick = () => el("turnoModal").classList.toggle("hidden");
-    el("btnSalvarTurno").onclick = async () => {
-      const turno = el("turnoSel").value;
-      const qtd = Math.max(1, Number(el("qtdAtendInp").value || 2));
-      const obs = el("obsTurnoInp").value.trim() || null;
-      await sb.from("operacao_diaria").upsert({ data: todayYmd(), turno, qtd_atendentes: qtd, observacao: obs });
-      turnoAtivo = { turno, qtd_atendentes: qtd, observacao: obs };
-      el("turnoBadge").textContent = `${turno.toUpperCase()} · ${qtd} atendente(s)`;
-      el("turnoModal").classList.add("hidden");
-      render();
-    };
-
-    document.querySelectorAll("[data-tab]").forEach((b) => {
-      b.onclick = () => { tabAtual = b.dataset.tab; render(); };
-    });
-
-    async function refresh() {
-      const [a, b] = await Promise.all([
-        sb.from("atendimentos").select("*").order("data_hora_agendada", { ascending: true, nullsFirst: false }).order("ordem_fila", { ascending: true }),
-        sb.from("bloqueios_agenda").select("*").order("data_inicio", { ascending: false })
-      ]);
-      rows = a.data || [];
-      bloqueios = b.data || [];
-      render();
+    async function ensureAtendente() {
+      const { data: { user } } = await sb.auth.getUser();
+      if (!user) return null;
+      const { data } = await sb.from("atendentes").select("*").eq("auth_user_id", user.id).maybeSingle();
+      atendenteAtual = data;
+      return data;
     }
 
-    async function chamarRegistro(r) {
-      const nextTent = (r.tentativas_chamada || 0) + 1;
+    async function loadTurno() {
+      const hoje = new Date().toISOString().slice(0, 10);
+      const { data } = await sb.from("turnos_atendimento").select("*").eq("data_referencia", hoje).eq("status", "aberto").maybeSingle();
+      turnoAtual = data;
+      el("turnoInfo").textContent = data
+        ? `${String(data.periodo).toUpperCase()} • ${data.qtd_atendentes} atendente(s)`
+        : "Turno fechado";
+    }
+
+    async function registrarFaltaAutomatica(row, motivo) {
       await sb.from("atendimentos").update({
+        status: "faltante",
+        motivo_pendencia: motivo
+      }).eq("id", row.id);
+
+      await sb.from("notificacoes_whatsapp").insert({
+        atendimento_id: row.id,
+        destinatario_whatsapp: row.whatsapp,
+        template_slug: "faltante_reagendar",
+        payload: {
+          nome: row.nome_completo,
+          link_reagendar: `${location.origin}/index.html?reagendar=${row.token_reagendamento}`
+        }
+      });
+    }
+
+    async function executarChamada(row, { forcarEncaixe = false, encadearProximo = false } = {}) {
+      const tentativasAtuais = Number(row.tentativas_chamada || 0);
+
+      // Regra: chamado 3x; na 4ª vez vira faltante e já chama o próximo da lista
+      if (tentativasAtuais >= 3) {
+        await registrarFaltaAutomatica(row, "Faltante após 3 chamadas sem comparecimento");
+        showMsg(`${row.nome_completo} marcado como FALTANTE após 3 chamadas. Chamando próximo...`);
+        await render();
+
+        const proximos = sortFila(cacheFila.filter((r) => r.id !== row.id && r.status === "aguardando"));
+        if (proximos.length > 0) {
+          await executarChamada(proximos[0], { encadearProximo: false });
+        }
+        return;
+      }
+
+      const novaTentativa = tentativasAtuais + 1;
+      const updatePayload = {
         status: "chamado",
-        tentativas_chamada: nextTent,
-        chamado_em: new Date().toISOString()
-      }).eq("id", r.id);
-      refresh();
+        chamado_em: new Date().toISOString(),
+        tentativas_chamada: novaTentativa,
+        atendente_id: atendenteAtual?.id || null
+      };
+
+      if (forcarEncaixe) {
+        const minOrdem = cacheFila.reduce((acc, r) => Math.min(acc, Number(r.ordem_fila || 0)), 0);
+        updatePayload.ordem_fila = minOrdem - 1;
+      }
+
+      const { error } = await sb.from("atendimentos").update(updatePayload).eq("id", row.id);
+      if (error) {
+        showMsg(`Erro ao chamar: ${error.message}`);
+        return;
+      }
+
+      await sb.from("chamadas_log").insert({
+        atendimento_id: row.id,
+        atendente_id: atendenteAtual?.id || null,
+        numero_chamada: novaTentativa,
+        origem: forcarEncaixe ? "encaixe_rapido" : "painel_adm"
+      });
+
+      const sufixo = forcarEncaixe ? " (encaixe na frente)" : "";
+      showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada)${sufixo}.`);
+      await render();
+      if (encadearProximo) await render();
     }
 
-    el("btnProximo").onclick = async () => {
-      const candidatos = rows.filter((r) => r.status === "aguardando");
-      const proximo = candidatos.find((r) => r.tipo_slug !== "retirada_online") || candidatos[0];
-      if (!proximo) return;
-      await chamarRegistro(proximo);
-    };
+    async function chamarProximoInteligente() {
+      const { data } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
+      const fila = sortFila(data || []);
+      if (!fila.length) {
+        showMsg("Nenhum paciente aguardando na fila.");
+        return;
+      }
 
-    function makeActionBtn(label, cls, onClick) {
-      const b = document.createElement("button");
-      b.textContent = label;
-      if (cls) b.className = cls;
-      b.onclick = onClick;
-      return b;
+      const primeiro = fila[0];
+      // Se o próximo da fila for retirada presencial ou online, prioriza encaixe na frente
+      if (isEncaixeTipo(primeiro.tipo_slug)) {
+        await executarChamada(primeiro, { forcarEncaixe: true });
+        return;
+      }
+
+      // Se o primeiro for confecção, verifica se há retirada encaixável logo atrás para agilizar
+      const encaixavel = fila.find((r) => isEncaixeTipo(r.tipo_slug));
+      if (encaixavel && fila.length > 1 && confirm(`O próximo é confecção (${primeiro.nome_completo}). Deseja encaixar ${encaixavel.nome_completo} (${encaixavel.tipo_slug}) na frente?`)) {
+        await executarChamada(encaixavel, { forcarEncaixe: true });
+        return;
+      }
+
+      await executarChamada(primeiro);
     }
 
-    function render() {
-      const sec = el("listaSec");
-      sec.replaceChildren();
+    async function render() {
+      const box = el("lista");
+      box.replaceChildren();
+      el("filaToolbar").classList.toggle("hidden", tabAtual !== "fila");
 
       if (tabAtual === "bloqueios") {
-        const form = document.createElement("div");
-        form.className = "bar";
-        const dIni = Object.assign(document.createElement("input"), { type: "date", value: todayYmd() });
-        const dFim = Object.assign(document.createElement("input"), { type: "date", value: todayYmd() });
-        const mot = Object.assign(document.createElement("input"), { placeholder: "Motivo (ex.: Feriado Municipal)" });
-        const add = makeActionBtn("Bloquear Período", "primary", async () => {
-          if (!mot.value.trim()) return;
-          await sb.from("bloqueios_agenda").insert({ data_inicio: dIni.value, data_fim: dFim.value, motivo: mot.value.trim() });
-          mot.value = "";
-          refresh();
-        });
-        form.append(dIni, dFim, mot, add);
-        sec.appendChild(form);
-        bloqueios.forEach((b) => {
-          const div = document.createElement("div");
-          div.className = "row";
-          div.textContent = `${b.data_inicio} a ${b.data_fim} — ${b.motivo}`;
-          sec.appendChild(div);
+        const { data } = await sb.from("bloqueios_agenda").select("*").order("data_inicio");
+        (data || []).forEach((b) => {
+          const d = document.createElement("div");
+          d.className = "item";
+          d.textContent = `${b.data_inicio} a ${b.data_fim} — ${b.motivo || "Bloqueio"}`;
+          box.appendChild(d);
         });
         return;
       }
 
-      const list = rows.filter((r) => {
-        if (tabAtual === "fila") return ["aguardando", "chamado", "em_atendimento"].includes(r.status);
-        if (tabAtual === "retirada") return r.status === "confeccao_realizada";
-        if (tabAtual === "faltantes") return ["faltante", "nao_trouxe_documentos"].includes(r.status);
-        if (tabAtual === "avisos") return r.status === "aguardando" && r.data_hora_agendada?.slice(0, 10) === todayYmd();
-        return true;
-      });
+      if (tabAtual === "zap") {
+        const { data } = await sb.from("v_fila_whatsapp").select("*").limit(50);
+        (data || []).forEach((n) => {
+          const d = document.createElement("div");
+          d.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          main.textContent = `${n.nome_completo} • ${n.template_slug} • ${n.status_envio}`;
+          const a = document.createElement("a");
+          a.href = buildWhatsAppUrl(n.destinatario_whatsapp, `BATEUFlow: ${n.template_slug} — ${n.link_reagendar || ""}`);
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = "Abrir WhatsApp";
+          d.append(main, a);
+          box.appendChild(d);
+        });
+        return;
+      }
 
-      list.forEach((r) => {
+      const statusMap = {
+        fila: ["aguardando", "chamado", "em_atendimento"],
+        confeccao: ["confeccao_realizada", "finalizado"],
+        faltantes: ["faltante", "sem_documentos"]
+      };
+
+      const { data, error } = await sb
+        .from("atendimentos")
+        .select("*")
+        .in("status", statusMap[tabAtual] || ["aguardando"]);
+
+      if (error) {
+        showMsg(`Erro ao carregar fila: ${error.message}`);
+        return;
+      }
+
+      let rows = sortFila(data || []);
+      if (tabAtual === "fila") {
+        cacheFila = rows;
+        const termo = (el("buscaSala").value || "").trim().toLowerCase();
+        if (termo) {
+          rows = rows.filter((r) =>
+            String(r.nome_completo || "").toLowerCase().includes(termo) ||
+            String(r.cpf_digits || "").includes(termo.replace(/\D/g, "")) ||
+            String(r.numero_bateu || "").toLowerCase().includes(termo)
+          );
+        }
+        if (filtroEncaixe) {
+          rows = rows.filter((r) => isEncaixeTipo(r.tipo_slug));
+        }
+      }
+
+      rows.forEach((r, idx) => {
         const div = document.createElement("div");
-        div.className = "row";
+        div.className = "item";
 
-        const info = document.createElement("div");
-        const title = document.createElement("strong");
-        title.textContent = `${r.nome_completo} — ${r.tipo_slug}`;
-        const meta = document.createElement("div");
-        meta.style.color = "#a1a1aa";
-        meta.style.fontSize = "12px";
-        meta.textContent = `CPF: ${r.cpf_digits} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${r.tentativas_chamada}${r.faltou_anteriormente ? " | REAGENDAMENTO (FALTOU)" : ""}`;
-        info.append(title, meta);
+        const main = document.createElement("div");
+        main.className = "item-main";
 
-        const acts = document.createElement("div");
-        acts.className = "bar";
-
-        if (tabAtual === "avisos") {
-          const dt = new Date(r.data_hora_agendada);
-          const modo = turnoFromDate(dt) === turnoAtivo.turno ? "atraso_turno_atual" : "reagendamento_turno_posterior";
-          const url = waUrl(r.eh_assessoria && r.assessor_whatsapp ? r.assessor_whatsapp : r.whatsapp_digits, msgReducaoEquipe(r, modo, turnoAtivo.observacao || "Redução de equipe"));
-          if (url) {
-            acts.appendChild(makeActionBtn(r.avisado_bloqueio_em ? "Avisado ✓ (Reenviar)" : "Enviar WhatsApp", "warn", async () => {
-              window.open(url, "_blank", "noopener");
-              await sb.from("atendimentos").update({ avisado_bloqueio_em: new Date().toISOString(), tipo_aviso_reducao: modo }).eq("id", r.id);
-              refresh();
-            }));
-          }
-        } else {
-          acts.appendChild(makeActionBtn("Chamar", "primary", () => chamarRegistro(r)));
-
-          const limiteFalta = r.tipo_slug === "confeccao_presencial" ? 5 : 3;
-          if (r.tipo_slug === "confeccao_presencial" && r.tentativas_chamada >= 3 && r.tentativas_chamada < 5) {
-            acts.appendChild(makeActionBtn("Jogar p/ Próximo", "warn", async () => {
-              await sb.from("atendimentos").update({ pulou_vez: true, ordem_fila: Date.now() + 60000 }).eq("id", r.id);
-              refresh();
-            }));
-          }
-
-          acts.appendChild(makeActionBtn(r.tentativas_chamada >= limiteFalta ? "Faltante" : "Faltou", "err", async () => {
-            await sb.from("atendimentos").update({ status: "faltante", qtd_faltas: (r.qtd_faltas || 0) + 1 }).eq("id", r.id);
-            refresh();
-          }));
-
-          acts.appendChild(makeActionBtn("Não Trouxe Docs", "warn", async () => {
-            await sb.from("atendimentos").update({ status: "nao_trouxe_documentos", motivo_pendencia_doc: "documentacao_incompleta" }).eq("id", r.id);
-            const url = waUrl(r.whatsapp_digits, msgPendenciaDoc(r));
-            if (url) window.open(url, "_blank", "noopener");
-            refresh();
-          }));
-
-          acts.appendChild(makeActionBtn("Concluir + Zap", "", async () => {
-            const nextStatus = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado";
-            await sb.from("atendimentos").update({ status: nextStatus }).eq("id", r.id);
-            const url = waUrl(r.whatsapp_digits, msgPosAtendimento(r));
-            if (url) window.open(url, "_blank", "noopener");
-            refresh();
-          }));
+        const head = document.createElement("div");
+        head.className = "item-head";
+        const pos = `${idx + 1}°`;
+        const quando = r.data_hora_agendada ? formatBrDateTime(r.data_hora_agendada) : "Sem horário (online)";
+        head.textContent = `${pos} — ${quando} — ${r.nome_completo} — ${r.tipo_slug}`;
+        if (isEncaixeTipo(r.tipo_slug)) {
+          const tag = document.createElement("span");
+          tag.className = "badge-encaixe";
+          tag.textContent = "ENCAIXÁVEL";
+          head.appendChild(tag);
         }
 
-        div.append(info, acts);
-        sec.appendChild(div);
+        const meta = document.createElement("div");
+        meta.className = "item-meta";
+        const tentativas = Number(r.tentativas_chamada || 0);
+        const reagTag = r.origem_reagendamento ? ` | ${r.origem_reagendamento}` : "";
+        meta.textContent = `CPF: ${r.cpf_digits} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${tentativas}/3`;
+        if (reagTag) {
+          const sp = document.createElement("span");
+          sp.className = "badge-reag";
+          sp.textContent = reagTag;
+          meta.appendChild(sp);
+        }
+
+        main.append(head, meta);
+
+        const acts = document.createElement("div");
+        acts.className = "row";
+
+        const bCham = document.createElement("button");
+        bCham.className = "ok";
+        bCham.type = "button";
+        bCham.textContent = tentativas >= 3 ? "Faltante (4ª)" : "Chamar";
+        bCham.onclick = () => executarChamada(r);
+
+        const bFalt = document.createElement("button");
+        bFalt.className = "err";
+        bFalt.type = "button";
+        bFalt.textContent = "Faltante";
+        bFalt.onclick = async () => {
+          await registrarFaltaAutomatica(r, "Faltante registrado pelo ADM");
+          showMsg(`Faltante registrado para ${r.nome_completo} + WhatsApp na fila.`);
+          render();
+        };
+
+        const bDoc = document.createElement("button");
+        bDoc.className = "warn";
+        bDoc.type = "button";
+        bDoc.textContent = "Não Trouxe Docs";
+        bDoc.onclick = async () => {
+          await sb.from("atendimentos").update({ status: "sem_documentos", motivo_pendencia: "Documentação incompleta" }).eq("id", r.id);
+          await sb.from("notificacoes_whatsapp").insert({
+            atendimento_id: r.id,
+            destinatario_whatsapp: r.whatsapp,
+            template_slug: "sem_documentos_reagendar",
+            payload: { nome: r.nome_completo, link_reagendar: `${location.origin}/index.html?reagendar=${r.token_reagendamento}` }
+          });
+          showMsg(`Pendência documental registrada para ${r.nome_completo}.`);
+          render();
+        };
+
+        const bFim = document.createElement("button");
+        bFim.className = "dark";
+        bFim.type = "button";
+        bFim.textContent = "Concluir + Zap";
+        bFim.onclick = async () => {
+          const novoStatus = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado";
+          await sb.from("atendimentos").update({ status: novoStatus, finalizado_em: new Date().toISOString() }).eq("id", r.id);
+          await sb.from("notificacoes_whatsapp").insert({
+            atendimento_id: r.id,
+            destinatario_whatsapp: r.whatsapp,
+            template_slug: "confeccao_concluida",
+            payload: { nome: r.nome_completo, numero_bateu: r.numero_bateu }
+          });
+          showMsg(`Concluído (${novoStatus}) + aviso WhatsApp enfileirado.`);
+          render();
+        };
+
+        acts.append(bCham, bFalt, bDoc, bFim);
+        div.append(main, acts);
+        box.appendChild(div);
       });
     }
 
-    async function boot() {
+    el("formLogin").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const { error } = await sb.auth.signInWithPassword({ email: fd.get("email"), password: fd.get("password") });
+      if (error) {
+        el("loginMsg").textContent = error.message;
+        el("loginMsg").classList.remove("hidden");
+        return;
+      }
+      el("secLogin").classList.add("hidden");
+      el("secApp").classList.remove("hidden");
+      await ensureAtendente();
+      await loadTurno();
+      await render();
+    };
+
+    el("btnAbrirTurno").onclick = async () => {
+      const qtd = Number(prompt("Quantos atendentes estão no turno agora?", "2") || "1");
+      const periodo = el("turnoPeriodo").value;
+      const { error } = await sb.rpc("abrir_turno_atendimento", { p_periodo: periodo, p_qtd_atendentes: qtd });
+      if (error) return showMsg(error.message);
+      await loadTurno();
+      showMsg("Turno aberto e fila recalculada.");
+      render();
+    };
+
+    el("btnProx").onclick = chamarProximoInteligente;
+
+    el("btnSair").onclick = async () => {
+      await sb.auth.signOut();
+      location.reload();
+    };
+
+    el("buscaSala").addEventListener("input", render);
+    el("btnFiltroTodos").onclick = () => {
+      filtroEncaixe = false;
+      el("btnFiltroTodos").classList.add("active");
+      el("btnFiltroEncaixe").classList.remove("active");
+      render();
+    };
+    el("btnFiltroEncaixe").onclick = () => {
+      filtroEncaixe = true;
+      el("btnFiltroEncaixe").classList.add("active");
+      el("btnFiltroTodos").classList.remove("active");
+      render();
+    };
+
+    document.querySelectorAll(".tab").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        tabAtual = b.dataset.tab;
+        render();
+      };
+    });
+
+    (async () => {
       const { data: { session } } = await sb.auth.getSession();
-      if (!session) return;
-      el("loginSec").classList.add("hidden");
-      el("appSec").classList.remove("hidden");
-      await loadTurnoAtual();
-      await refresh();
-
-      sb.channel("adm-fila")
-        .on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, refresh)
-        .subscribe();
-    }
-
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
-    boot();
+      if (session) {
+        el("secLogin").classList.add("hidden");
+        el("secApp").classList.remove("hidden");
+        await ensureAtendente();
+        await loadTurno();
+        await render();
+      }
+    })();
   </script>
 </body>
 </html>
