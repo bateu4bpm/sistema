@@ -38,7 +38,6 @@
       gap: 10px;
     }
 
-    /* Header */
     .header {
       background: var(--surface);
       border: 1px solid var(--line);
@@ -100,7 +99,6 @@
       border-color: #94a3b8;
     }
 
-    /* Main Layout */
     .main {
       display: grid;
       grid-template-rows: minmax(320px, 1.75fr) minmax(135px, 0.78fr);
@@ -110,7 +108,6 @@
     .main.solo { grid-template-rows: 1fr; }
     .main.solo .bottom-grid { display: none; }
 
-    /* Hero */
     .hero {
       background: radial-gradient(circle at 50% 20%, #145333 0%, var(--hero-bg) 72%);
       border: 1px solid var(--hero-line);
@@ -196,7 +193,6 @@
       flex-shrink: 0;
     }
 
-    /* Bottom Two Columns */
     .bottom-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -211,14 +207,8 @@
       min-height: 0;
       overflow: hidden;
     }
-    .panel-prox {
-      background: var(--prox-bg);
-      border: 1px solid var(--prox-line);
-    }
-    .panel-hist {
-      background: var(--hist-bg);
-      border: 1px solid var(--hist-line);
-    }
+    .panel-prox { background: var(--prox-bg); border: 1px solid var(--prox-line); }
+    .panel-hist { background: var(--hist-bg); border: 1px solid var(--hist-line); }
     .panel-title {
       font-size: clamp(13px, 1.8vh, 16px);
       font-weight: 900;
@@ -255,12 +245,7 @@
       border: 1.5px dashed rgba(15, 23, 42, 0.16);
       box-shadow: none;
     }
-    .mini-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 6px;
-    }
+    .mini-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
     .mini-nome {
       font-size: clamp(15px, 2.2vh, 21px);
       font-weight: 900;
@@ -288,7 +273,6 @@
       text-overflow: ellipsis;
     }
 
-    /* Footer */
     .footer {
       display: flex;
       justify-content: space-between;
@@ -316,7 +300,7 @@
           <span class="dot" id="dotStatus"></span>
           <span id="txtSync">Atualizando...</span>
         </span>
-        <button id="btnToggleCols" class="btn muted-active" type="button">Mostrar Fila & Histórico</button>
+        <button id="btnToggleCols" class="btn muted-active" type="button">Mostrar Fila &amp; Histórico</button>
         <button id="btnSom" class="btn primary-green" type="button">Ativar Som da TV</button>
       </div>
     </header>
@@ -358,15 +342,39 @@
 
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
     let audioUnlocked = false;
+    let audioCtx = null;
     let lastChamadoKey = null;
+    let cachedVoices = [];
 
     const el = (id) => document.getElementById(id);
 
-    function gongoForte() {
+    function refreshVoices() {
+      if ("speechSynthesis" in window) {
+        cachedVoices = window.speechSynthesis.getVoices() || [];
+      }
+    }
+
+    if ("speechSynthesis" in window) {
+      refreshVoices();
+      window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
+    }
+
+    async function ensureAudioCtx() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    async function gongoForte() {
       if (!audioUnlocked) return;
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const ctx = new AudioCtx();
+        const ctx = await ensureAudioCtx();
+        if (!ctx) return;
+
         const now = ctx.currentTime;
         const dur = 1.0;
 
@@ -398,29 +406,56 @@
           osc.start(now);
           osc.stop(now + dur + 0.05);
         });
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Falha no gongo:", e);
+      }
     }
 
     function falarChamada(nome) {
       if (!audioUnlocked || !("speechSynthesis" in window)) return;
       try {
+        refreshVoices();
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(`Próximo, ${nome}`);
         utter.lang = "pt-BR";
         utter.rate = 1.0;
-        const voices = window.speechSynthesis.getVoices();
-        const ptVoice = voices.find((v) => /pt[-_]BR/i.test(v.lang));
+        const ptVoice =
+          cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang)) ||
+          cachedVoices.find((v) => /^pt/i.test(v.lang));
         if (ptVoice) utter.voice = ptVoice;
         window.speechSynthesis.speak(utter);
-      } catch (e) {}
+      } catch (e) {
+        console.warn("Falha na fala:", e);
+      }
     }
 
-    el("btnSom").onclick = (e) => {
-      audioUnlocked = true;
-      e.target.textContent = "Som Ativo ✓";
-      gongoForte();
-      if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+    function updateSomButtonState() {
+      const btn = el("btnSom");
+      if (audioUnlocked) {
+        btn.textContent = "Som Ativo ✓";
+      } else {
+        btn.textContent = "Ativar Som da TV";
+      }
+    }
+
+    el("btnSom").onclick = async () => {
+      const ctx = await ensureAudioCtx();
+      audioUnlocked = Boolean(ctx && ctx.state === "running");
+      updateSomButtonState();
+      refreshVoices();
+      await gongoForte();
     };
+
+    document.addEventListener("pointerdown", async () => {
+      if (!audioCtx) return;
+      if (audioCtx.state === "suspended") {
+        try {
+          await audioCtx.resume();
+          audioUnlocked = audioCtx.state === "running";
+          updateSomButtonState();
+        } catch (e) {}
+      }
+    }, { passive: true });
 
     el("btnToggleCols").onclick = (e) => {
       const solo = el("mainGrid").classList.toggle("solo");
@@ -527,7 +562,7 @@
         const atual = chamados[0];
         const key = `${atual.id}_${atual.chamado_em}`;
         if (lastChamadoKey && lastChamadoKey !== key) {
-          gongoForte();
+          await gongoForte();
           setTimeout(() => falarChamada(atual.primeiro_nome), 1000);
           const hero = el("heroCard");
           hero.classList.remove("flash");
