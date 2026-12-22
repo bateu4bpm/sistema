@@ -149,6 +149,7 @@
       border: 1px solid #cbd5e1;
       font-size: 13px;
       color: #0f172a;
+      word-break: break-word;
     }
     .hidden { display: none; }
   </style>
@@ -158,11 +159,11 @@
     <section id="secLogin" class="card" style="max-width:440px;margin:48px auto;">
       <h2 style="margin-top:0;">BATEUFlow ADM</h2>
       <form id="formLogin">
-        <div style="margin-bottom:10px;"><input name="email" type="email" value="kwgeral@gmail.com" required style="width:100%;" /></div>
-        <div style="margin-bottom:10px;"><input name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
+        <div style="margin-bottom:10px;"><input id="loginEmail" name="email" type="email" value="kwgeral@gmail.com" required style="width:100%;" /></div>
+        <div style="margin-bottom:10px;"><input id="loginPass" name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
         <button id="btnLogin" class="ok" type="submit" style="width:100%;">Entrar</button>
       </form>
-      <div id="loginMsg" class="msg hidden"></div>
+      <div id="loginMsg" class="msg">Aguardando login...</div>
     </section>
 
     <section id="secApp" class="hidden">
@@ -218,8 +219,27 @@
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     import { BATEU_CONFIG } from "./shared/config.js";
 
+    const el = (id) => document.getElementById(id);
+    const setLoginMsg = (txt) => {
+      const m = el("loginMsg");
+      m.textContent = txt;
+      m.classList.remove("hidden");
+    };
+
+    window.addEventListener("error", (ev) => setLoginMsg("JS Error: " + (ev.message || ev.filename)));
+    window.addEventListener("unhandledrejection", (ev) => setLoginMsg("Promise Error: " + (ev.reason?.message || ev.reason)));
+
+    if (!BATEU_CONFIG?.SUPABASE_URL || !BATEU_CONFIG?.SUPABASE_ANON_KEY) {
+      setLoginMsg("Falha ao ler ./shared/config.js (SUPABASE_URL/ANON_KEY ausentes).");
+      throw new Error("Missing BATEU_CONFIG");
+    }
+
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true }
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        storageKey: "bateuflow_adm_auth_v2"
+      }
     });
 
     let tabAtual = "fila";
@@ -229,9 +249,8 @@
     let displayChannelOk = false;
     let indexDbOk = false;
     let realtimeStarted = false;
+    let painelAberto = false;
     let healthTimer = null;
-
-    const el = (id) => document.getElementById(id);
 
     function setDefaultReportDates() {
       const hoje = new Date();
@@ -252,7 +271,6 @@
       const det = el("healthDetalhe");
       const netOk = navigator.onLine;
       const fullOk = netOk && indexDbOk && displayChannelOk;
-
       badge.classList.toggle("online", fullOk);
       txt.textContent = fullOk ? "SISTEMA 100% ONLINE" : "SEM CONEXÃO / FALHA";
       det.textContent = `Rede: ${netOk ? "OK" : "OFF"} | Index/DB: ${indexDbOk ? "OK" : "FALHA"} | Display: ${displayChannelOk ? "OK" : "OFF"}`;
@@ -265,10 +283,9 @@
         updateHealthUI();
         return;
       }
-
       try {
-        const { error: eAt } = await sb.from("atendimentos").select("id", { head: true, count: "exact" });
-        indexDbOk = !eAt;
+        const { error } = await sb.from("atendimentos").select("id", { head: true, count: "exact" });
+        indexDbOk = !error;
       } catch {
         indexDbOk = false;
       }
@@ -358,14 +375,11 @@
           ...extraPayload
         }
       });
-      if (error) console.warn("Aviso WhatsApp não inserido:", error.message);
+      if (error) console.warn("Aviso WhatsApp:", error.message);
     }
 
     async function marcarFaltante(row, motivo) {
-      const { error } = await sb
-        .from("atendimentos")
-        .update({ status: "faltante", motivo_pendencia: motivo })
-        .eq("id", row.id);
+      const { error } = await sb.from("atendimentos").update({ status: "faltante", motivo_pendencia: motivo }).eq("id", row.id);
       if (error) {
         showMsg(`Erro ao marcar faltante: ${error.message}`);
         return false;
@@ -379,11 +393,9 @@
       busy = true;
       try {
         const tentativasAtuais = Number(row.tentativas_chamada || 0);
-
         if (tentativasAtuais >= 3) {
           const okFalta = await marcarFaltante(row, "Faltante após 3 chamadas sem comparecimento");
           if (!okFalta) return;
-
           const { data: aguardando } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
           const fila = sortFila((aguardando || []).filter((r) => r.id !== row.id));
           if (fila.length > 0) {
@@ -391,25 +403,15 @@
             await chamarRegistro(fila[0], { encadeando: true });
             return;
           }
-          showMsg(`${row.nome_completo} virou FALTANTE (4ª chamada). Não há mais pacientes aguardando.`);
+          showMsg(`${row.nome_completo} virou FALTANTE (4ª chamada).`);
           await render();
           return;
         }
-
         const novaTentativa = tentativasAtuais + 1;
-        const payload = {
-          status: "chamado",
-          chamado_em: new Date().toISOString(),
-          tentativas_chamada: novaTentativa
-        };
+        const payload = { status: "chamado", chamado_em: new Date().toISOString(), tentativas_chamada: novaTentativa };
         if (atendenteAtual?.id) payload.atendente_id = atendenteAtual.id;
-
         const { error } = await sb.from("atendimentos").update(payload).eq("id", row.id);
-        if (error) {
-          showMsg(`Erro ao chamar ${row.nome_completo}: ${error.message}`);
-          return;
-        }
-
+        if (error) return showMsg(`Erro ao chamar ${row.nome_completo}: ${error.message}`);
         showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada).`);
         await render();
       } finally {
@@ -420,16 +422,9 @@
     async function chamarProximo() {
       if (busy) return;
       const { data, error } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
-      if (error) {
-        showMsg(`Erro ao buscar fila: ${error.message}`);
-        return;
-      }
+      if (error) return showMsg(`Erro ao buscar fila: ${error.message}`);
       const fila = sortFila(data || []);
-      if (!fila.length) {
-        showMsg("Nenhum paciente aguardando na fila.");
-        return;
-      }
-
+      if (!fila.length) return showMsg("Nenhum paciente aguardando na fila.");
       const primeiro = fila[0];
       if (!isEncaixeTipo(primeiro.tipo_slug)) {
         const encaixavel = fila.find((r) => isEncaixeTipo(r.tipo_slug));
@@ -438,48 +433,31 @@
           return;
         }
       }
-
       await chamarRegistro(primeiro);
     }
 
     function escapeHtml(v) {
-      return String(v ?? "")
-        .replace(/&/g, "&")
-        .replace(/</g, "<")
-        .replace(/>/g, ">")
-        .replace(/"/g, """);
+      return String(v ?? "").replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/"/g, """);
     }
 
     function diffMinutos(inicio, fim) {
       if (!inicio || !fim) return null;
       const t1 = new Date(inicio).getTime();
       const t2 = new Date(fim).getTime();
-      if (isNaN(t1) || isNaN(t2) || t2 < t1) return null;
-      return (t2 - t1) / 60000;
+      return isNaN(t1) || isNaN(t2) || t2 < t1 ? null : (t2 - t1) / 60000;
     }
 
     async function gerarRelatorioHtmlGestor() {
       const dataIni = el("relDataInicio").value;
       const dataFim = el("relDataFim").value;
-      if (!dataIni || !dataFim || dataIni > dataFim) {
-        showMsg("Selecione um intervalo válido (De / Até) para gerar o relatório.");
-        return;
-      }
-
-      const iniIso = `${dataIni}T00:00:00-03:00`;
-      const fimIso = `${dataFim}T23:59:59.999-03:00`;
-
+      if (!dataIni || !dataFim || dataIni > dataFim) return showMsg("Selecione um intervalo válido (De / Até).");
       const { data, error } = await sb
         .from("atendimentos")
         .select("*")
-        .gte("data_hora_agendada", iniIso)
-        .lte("data_hora_agendada", fimIso)
+        .gte("data_hora_agendada", `${dataIni}T00:00:00-03:00`)
+        .lte("data_hora_agendada", `${dataFim}T23:59:59.999-03:00`)
         .order("data_hora_agendada", { ascending: true });
-
-      if (error) {
-        showMsg(`Erro ao gerar relatório: ${error.message}`);
-        return;
-      }
+      if (error) return showMsg(`Erro ao gerar relatório: ${error.message}`);
 
       const rows = sortFila(data || []);
       const total = rows.length;
@@ -488,109 +466,31 @@
       const faltantes = rows.filter((r) => r.status === "faltante").length;
       const semDocs = rows.filter((r) => r.status === "sem_documentos").length;
       const aguardando = rows.filter((r) => r.status === "aguardando").length;
-
       const somaTentativas = rows.reduce((acc, r) => acc + Number(r.tentativas_chamada || 0), 0);
       const mediaTentativas = total ? (somaTentativas / total).toFixed(2) : "0.00";
-
       const esperas = rows.map((r) => diffMinutos(r.data_hora_agendada || r.created_at, r.chamado_em)).filter((n) => n !== null);
       const mediaEspera = esperas.length ? `${(esperas.reduce((a, b) => a + b, 0) / esperas.length).toFixed(1)} min` : "—";
-
       const duracoes = rows.map((r) => diffMinutos(r.chamado_em, r.finalizado_em)).filter((n) => n !== null);
       const mediaDuracao = duracoes.length ? `${(duracoes.reduce((a, b) => a + b, 0) / duracoes.length).toFixed(1)} min` : "—";
-
-      const porTipo = rows.reduce((acc, r) => {
-        const k = r.tipo_slug || "nao_informado";
-        acc[k] = (acc[k] || 0) + 1;
-        return acc;
-      }, {});
-
-      const resumoTiposHtml = Object.entries(porTipo)
-        .map(([k, v]) => `<span class="tag">${escapeHtml(k)}: <b>${v}</b></span>`)
-        .join(" ");
 
       const linhasHtml = rows.map((r, i) => {
         const esp = diffMinutos(r.data_hora_agendada || r.created_at, r.chamado_em);
         const dur = diffMinutos(r.chamado_em, r.finalizado_em);
-        return `
-          <tr>
-            <td>${i + 1}°</td>
-            <td>${escapeHtml(r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "—")}</td>
-            <td>${escapeHtml(r.nome_completo)}</td>
-            <td>${escapeHtml(r.cpf_digits || "—")}</td>
-            <td>${escapeHtml(r.numero_bateu || "—")}</td>
-            <td>${escapeHtml(r.tipo_slug || "—")}</td>
-            <td>${escapeHtml(r.status || "—")}</td>
-            <td>${Number(r.tentativas_chamada || 0)}</td>
-            <td>${esp !== null ? `${esp.toFixed(1)} min` : "—"}</td>
-            <td>${dur !== null ? `${dur.toFixed(1)} min` : "—"}</td>
-            <td>${escapeHtml(r.motivo_pendencia || "—")}</td>
-          </tr>
-        `;
+        return `<tr><td>${i + 1}°</td><td>${escapeHtml(r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "—")}</td><td>${escapeHtml(r.nome_completo)}</td><td>${escapeHtml(r.cpf_digits || "—")}</td><td>${escapeHtml(r.numero_bateu || "—")}</td><td>${escapeHtml(r.tipo_slug || "—")}</td><td>${escapeHtml(r.status || "—")}</td><td>${Number(r.tentativas_chamada || 0)}</td><td>${esp !== null ? `${esp.toFixed(1)} min` : "—"}</td><td>${dur !== null ? `${dur.toFixed(1)} min` : "—"}</td><td>${escapeHtml(r.motivo_pendencia || "—")}</td></tr>`;
       }).join("");
 
-      const html = `<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <title>Bureau Gerencial — BATEUFlow (${escapeHtml(dataIni)} a ${escapeHtml(dataFim)})</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #0f172a; }
-    h1 { margin: 0 0 4px; font-size: 22px; }
-    .sub { color: #475569; margin-bottom: 16px; font-size: 13px; }
-    .kpis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-bottom: 14px; }
-    .kpi { border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; background: #f8fafc; font-size: 12px; }
-    .kpi b { display: block; font-size: 18px; margin-top: 4px; }
-    .tipos { margin-bottom: 16px; font-size: 12px; }
-    .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #eef2ff; margin-right: 6px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-    th, td { border: 1px solid #cbd5e1; padding: 6px 7px; text-align: left; }
-    th { background: #0c3b24; color: #fff; }
-    tr:nth-child(even) td { background: #f8fafc; }
-    @media print { .no-print { display: none; } }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="margin-bottom:14px;">
-    <button onclick="window.print()">Imprimir / Salvar PDF</button>
-  </div>
-  <h1>BATEUFlow — Bureau Gerencial de Atendimentos</h1>
-  <div class="sub">Período: <b>${escapeHtml(dataIni)}</b> até <b>${escapeHtml(dataFim)}</b> • Gerado em ${escapeHtml(new Date().toLocaleString("pt-BR"))}</div>
-  <div class="kpis">
-    <div class="kpi">Registros<span><b>${total}</b></span></div>
-    <div class="kpi">Chamados/Atend.<span><b>${atendidos}</b></span></div>
-    <div class="kpi">Concluídos<span><b>${concluidos}</b></span></div>
-    <div class="kpi">Aguardando<span><b>${aguardando}</b></span></div>
-    <div class="kpi">Faltantes<span><b>${faltantes}</b></span></div>
-    <div class="kpi">Sem Docs<span><b>${semDocs}</b></span></div>
-    <div class="kpi">Méd. Espera / Dur. / Cham.<span><b>${mediaEspera} / ${mediaDuracao} / ${mediaTentativas}x</b></span></div>
-  </div>
-  <div class="tipos"><b>Por tipo:</b> ${resumoTiposHtml || "Nenhum registro no período."}</div>
-  <table>
-    <thead>
-      <tr>
-        <th>Ordem</th><th>Agendado</th><th>Nome</th><th>CPF</th><th>B.A.T.E.U.</th>
-        <th>Tipo</th><th>Status</th><th>Tentativas</th><th>Espera</th><th>Duração</th><th>Pendência</th>
-      </tr>
-    </thead>
-    <tbody>${linhasHtml}</tbody>
-  </table>
-</body>
-</html>`;
+      const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Bureau BATEUFlow</title><style>body{font-family:system-ui,sans-serif;margin:24px;color:#0f172a}.kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-bottom:14px}.kpi{border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;font-size:12px}.kpi b{display:block;font-size:18px;margin-top:4px}table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{border:1px solid #cbd5e1;padding:6px 7px;text-align:left}th{background:#0c3b24;color:#fff}@media print{.no-print{display:none}}</style></head><body><div class="no-print" style="margin-bottom:14px;"><button onclick="window.print()">Imprimir / Salvar PDF</button></div><h1>BATEUFlow — Bureau Gerencial</h1><p>Período: <b>${escapeHtml(dataIni)}</b> até <b>${escapeHtml(dataFim)}</b></p><div class="kpis"><div class="kpi">Registros<span><b>${total}</b></span></div><div class="kpi">Chamados<span><b>${atendidos}</b></span></div><div class="kpi">Concluídos<span><b>${concluidos}</b></span></div><div class="kpi">Aguardando<span><b>${aguardando}</b></span></div><div class="kpi">Faltantes<span><b>${faltantes}</b></span></div><div class="kpi">Sem Docs<span><b>${semDocs}</b></span></div><div class="kpi">Esp/Dur/Cham<span><b>${mediaEspera} / ${mediaDuracao} / ${mediaTentativas}x</b></span></div></div><table><thead><tr><th>Ordem</th><th>Agendado</th><th>Nome</th><th>CPF</th><th>B.A.T.E.U.</th><th>Tipo</th><th>Status</th><th>Tentativas</th><th>Espera</th><th>Duração</th><th>Pendência</th></tr></thead><tbody>${linhasHtml}</tbody></table></body></html>`;
 
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
       const url = URL.createObjectURL(blob);
-
       const a = document.createElement("a");
       a.href = url;
       a.download = `bureau-bateuflow-${dataIni}-a-${dataFim}.html`;
       document.body.appendChild(a);
       a.click();
       a.remove();
-
       const win = window.open(url, "_blank", "noopener");
-      if (win) {
-        win.addEventListener("load", () => setTimeout(() => win.print(), 250), { once: true });
-      }
+      if (win) win.addEventListener("load", () => setTimeout(() => win.print(), 250), { once: true });
       setTimeout(() => URL.revokeObjectURL(url), 20000);
       showMsg(`Relatório HTML (${dataIni} a ${dataFim}) gerado com ${total} registro(s).`);
     }
@@ -620,7 +520,7 @@
           main.className = "item-main";
           main.textContent = `${n.nome_completo} • ${n.template_slug} • ${n.status_envio}`;
           const a = document.createElement("a");
-          a.href = buildZapUrlLocal(n.destinatario_whatsapp, `BATEUFlow: ${n.template_slug} — ${n.link_reagendar || ""}`);
+          a.href = buildZapUrlLocal(n.destinatario_whatsapp, `BATEUFlow: ${n.template_slug}`);
           a.target = "_blank";
           a.rel = "noopener";
           a.textContent = "Abrir WhatsApp";
@@ -636,18 +536,12 @@
         faltantes: ["faltante", "sem_documentos"]
       };
 
-      const { data, error } = await sb
-        .from("atendimentos")
-        .select("*")
-        .in("status", statusMap[tabAtual] || ["aguardando"]);
-
+      const { data, error } = await sb.from("atendimentos").select("*").in("status", statusMap[tabAtual] || ["aguardando"]);
       if (error) {
         indexDbOk = false;
         updateHealthUI();
-        showMsg(`Erro ao carregar fila: ${error.message}`);
-        return;
+        return showMsg(`Erro ao carregar fila: ${error.message}`);
       }
-
       indexDbOk = true;
       updateHealthUI();
 
@@ -661,95 +555,34 @@
             String(r.numero_bateu || "").toLowerCase().includes(termo)
           );
         }
-        if (filtroEncaixe) {
-          rows = rows.filter((r) => isEncaixeTipo(r.tipo_slug));
-        }
+        if (filtroEncaixe) rows = rows.filter((r) => isEncaixeTipo(r.tipo_slug));
       }
 
       rows.forEach((r, idx) => {
         const div = document.createElement("div");
         div.className = "item";
-
         const main = document.createElement("div");
         main.className = "item-main";
-
         const head = document.createElement("div");
         head.className = "item-head";
-        const quando = r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "Sem horário (online)";
-        head.textContent = `${idx + 1}° — ${quando} — ${r.nome_completo} — ${r.tipo_slug}`;
+        head.textContent = `${idx + 1}° — ${r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "Sem horário (online)"} — ${r.nome_completo} — ${r.tipo_slug}`;
         if (isEncaixeTipo(r.tipo_slug)) {
           const tag = document.createElement("span");
           tag.className = "badge-encaixe";
           tag.textContent = "ENCAIXÁVEL";
           head.appendChild(tag);
         }
-
         const meta = document.createElement("div");
         meta.className = "item-meta";
-        const tentativas = Number(r.tentativas_chamada || 0);
-        const reagTag = r.origem_reagendamento ? ` | ${r.origem_reagendamento}` : "";
-        meta.textContent = `CPF: ${r.cpf_digits || "—"} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${tentativas}/3`;
-        if (reagTag) {
-          const sp = document.createElement("span");
-          sp.className = "badge-reag";
-          sp.textContent = reagTag;
-          meta.appendChild(sp);
-        }
-
+        meta.textContent = `CPF: ${r.cpf_digits || "—"} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${Number(r.tentativas_chamada || 0)}/3`;
         main.append(head, meta);
 
         const acts = document.createElement("div");
         acts.className = "row";
-
-        const bCham = document.createElement("button");
-        bCham.className = "ok";
-        bCham.type = "button";
-        bCham.textContent = "Chamar";
-        bCham.onclick = () => chamarRegistro(r);
-
-        const bFalt = document.createElement("button");
-        bFalt.className = "err";
-        bFalt.type = "button";
-        bFalt.textContent = "Faltante";
-        bFalt.onclick = async () => {
-          const ok = await marcarFaltante(r, "Faltante registrado pelo ADM");
-          if (ok) {
-            showMsg(`Faltante registrado para ${r.nome_completo} + WhatsApp na fila.`);
-            render();
-          }
-        };
-
-        const bDoc = document.createElement("button");
-        bDoc.className = "warn";
-        bDoc.type = "button";
-        bDoc.textContent = "Não Trouxe Docs";
-        bDoc.onclick = async () => {
-          const { error: eDoc } = await sb
-            .from("atendimentos")
-            .update({ status: "sem_documentos", motivo_pendencia: "Documentação incompleta" })
-            .eq("id", r.id);
-          if (eDoc) return showMsg(`Erro: ${eDoc.message}`);
-          await enfileirarZap(r, "sem_documentos_reagendar");
-          showMsg(`Pendência documental registrada para ${r.nome_completo}.`);
-          render();
-        };
-
-        const bFim = document.createElement("button");
-        bFim.className = "dark";
-        bFim.type = "button";
-        bFim.textContent = "Concluir + Zap";
-        bFim.onclick = async () => {
-          const novoStatus = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado";
-          const { error: eFim } = await sb
-            .from("atendimentos")
-            .update({ status: novoStatus, finalizado_em: new Date().toISOString() })
-            .eq("id", r.id);
-          if (eFim) return showMsg(`Erro: ${eFim.message}`);
-          await enfileirarZap(r, "confeccao_concluida");
-          showMsg(`Concluído (${novoStatus}) + aviso WhatsApp enfileirado.`);
-          render();
-        };
-
+        const bCham = document.createElement("button"); bCham.className = "ok"; bCham.type = "button"; bCham.textContent = "Chamar"; bCham.onclick = () => chamarRegistro(r);
+        const bFalt = document.createElement("button"); bFalt.className = "err"; bFalt.type = "button"; bFalt.textContent = "Faltante"; bFalt.onclick = async () => { if (await marcarFaltante(r, "Faltante registrado pelo ADM")) { showMsg(`Faltante: ${r.nome_completo}`); render(); } };
+        const bDoc = document.createElement("button"); bDoc.className = "warn"; bDoc.type = "button"; bDoc.textContent = "Não Trouxe Docs"; bDoc.onclick = async () => { await sb.from("atendimentos").update({ status: "sem_documentos", motivo_pendencia: "Documentação incompleta" }).eq("id", r.id); await enfileirarZap(r, "sem_documentos_reagendar"); showMsg(`Sem docs: ${r.nome_completo}`); render(); };
+        const bFim = document.createElement("button"); bFim.className = "dark"; bFim.type = "button"; bFim.textContent = "Concluir + Zap"; bFim.onclick = async () => { const st = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado"; await sb.from("atendimentos").update({ status: st, finalizado_em: new Date().toISOString() }).eq("id", r.id); await enfileirarZap(r, "confeccao_concluida"); showMsg(`Concluído: ${r.nome_completo}`); render(); };
         acts.append(bCham, bFalt, bDoc, bFim);
         div.append(main, acts);
         box.appendChild(div);
@@ -757,99 +590,73 @@
     }
 
     async function entrarNoPainel() {
+      if (painelAberto) return;
+      painelAberto = true;
       el("secLogin").classList.add("hidden");
       el("secApp").classList.remove("hidden");
       setDefaultReportDates();
-
-      try { await ensureAtendente(); } catch (e) { console.warn("ensureAtendente:", e); }
-      try { await loadTurno(); } catch (e) { console.warn("loadTurno:", e); }
-      try { startRealtimeHealth(); } catch (e) { console.warn("realtime:", e); }
-      try { await checkSystemHealth(); } catch (e) { console.warn("health:", e); }
-      try { await render(); } catch (e) { showMsg("Erro ao renderizar fila: " + (e?.message || e)); }
-
-      if (!healthTimer) {
-        healthTimer = setInterval(checkSystemHealth, 10000);
-      }
+      try { await ensureAtendente(); } catch {}
+      try { await loadTurno(); } catch {}
+      startRealtimeHealth();
+      await checkSystemHealth();
+      await render();
+      if (!healthTimer) healthTimer = setInterval(checkSystemHealth, 10000);
     }
 
-    el("formLogin").onsubmit = async (e) => {
+    sb.auth.onAuthStateChange((_ev, session) => {
+      if (session) entrarNoPainel();
+    });
+
+    el("formLogin").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const loginMsg = el("loginMsg");
       const btnLogin = el("btnLogin");
-      loginMsg.classList.add("hidden");
       btnLogin.disabled = true;
-
+      setLoginMsg("Autenticando no Supabase...");
       try {
-        const fd = new FormData(e.target);
-        const email = String(fd.get("email") || "").trim();
-        const password = String(fd.get("password") || "");
-
+        const email = el("loginEmail").value.trim();
+        const password = el("loginPass").value;
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
-        if (error || !data?.session) {
-          loginMsg.textContent = error?.message || "Falha ao autenticar (sem sessão).";
-          loginMsg.classList.remove("hidden");
+        if (error) {
+          setLoginMsg(`Erro Auth: ${error.message} (status ${error.status || "?"})`);
           return;
         }
-
+        if (!data?.session) {
+          setLoginMsg("Login sem sessão ativa (verifique confirmação de e-mail no Supabase).");
+          return;
+        }
         await entrarNoPainel();
       } catch (err) {
-        loginMsg.textContent = `Erro inesperado no login: ${err?.message || err}`;
-        loginMsg.classList.remove("hidden");
+        setLoginMsg(`Exceção no login: ${err?.message || err}`);
       } finally {
         btnLogin.disabled = false;
       }
-    };
+    });
 
     el("btnAbrirTurno").onclick = async () => {
       const qtd = Number(prompt("Quantos atendentes estão no turno agora?", "2") || "1");
-      const periodo = el("turnoPeriodo").value;
-      const { error } = await sb.rpc("abrir_turno_atendimento", { p_periodo: periodo, p_qtd_atendentes: qtd });
+      const { error } = await sb.rpc("abrir_turno_atendimento", { p_periodo: el("turnoPeriodo").value, p_qtd_atendentes: qtd });
       if (error) return showMsg(error.message);
       await loadTurno();
-      showMsg("Turno aberto e fila recalculada.");
+      showMsg("Turno aberto.");
       render();
     };
-
     el("btnProx").onclick = chamarProximo;
     el("btnRelatorio").onclick = gerarRelatorioHtmlGestor;
-
     el("btnSair").onclick = async () => {
       if (healthTimer) clearInterval(healthTimer);
       await sb.auth.signOut();
       location.reload();
     };
-
     el("buscaSala").addEventListener("input", render);
-    el("btnFiltroTodos").onclick = () => {
-      filtroEncaixe = false;
-      el("btnFiltroTodos").classList.add("active");
-      el("btnFiltroEncaixe").classList.remove("active");
-      render();
-    };
-    el("btnFiltroEncaixe").onclick = () => {
-      filtroEncaixe = true;
-      el("btnFiltroEncaixe").classList.add("active");
-      el("btnFiltroTodos").classList.remove("active");
-      render();
-    };
-
-    document.querySelectorAll(".tab").forEach((b) => {
-      b.onclick = () => {
-        document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
-        b.classList.add("active");
-        tabAtual = b.dataset.tab;
-        render();
-      };
-    });
-
+    el("btnFiltroTodos").onclick = () => { filtroEncaixe = false; el("btnFiltroTodos").classList.add("active"); el("btnFiltroEncaixe").classList.remove("active"); render(); };
+    el("btnFiltroEncaixe").onclick = () => { filtroEncaixe = true; el("btnFiltroEncaixe").classList.add("active"); el("btnFiltroTodos").classList.remove("active"); render(); };
+    document.querySelectorAll(".tab").forEach((b) => { b.onclick = () => { document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active")); b.classList.add("active"); tabAtual = b.dataset.tab; render(); }; });
     window.addEventListener("online", checkSystemHealth);
     window.addEventListener("offline", updateHealthUI);
 
     (async () => {
       const { data: { session } } = await sb.auth.getSession();
-      if (session) {
-        await entrarNoPainel();
-      }
+      if (session) await entrarNoPainel();
     })();
   </script>
 </body>
