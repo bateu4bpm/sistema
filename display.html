@@ -300,7 +300,7 @@
           <span class="dot" id="dotStatus"></span>
           <span id="txtSync">Atualizando...</span>
         </span>
-        <button id="btnToggleCols" class="btn muted-active" type="button">Mostrar Fila &amp; Histórico</button>
+        <button id="btnToggleCols" class="btn muted-active" type="button">Mostrar Fila & Histórico</button>
         <button id="btnSom" class="btn primary-green" type="button">Ativar Som da TV</button>
       </div>
     </header>
@@ -336,13 +336,15 @@
     </footer>
   </div>
 
+  <!-- Troque o src para ./assets/gongo.wav se preferir WAV -->
+  <audio id="audioChama" src="./assets/chama.mp3" preload="auto"></audio>
+
   <script type="module">
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     import { BATEU_CONFIG } from "./shared/config.js";
 
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
     let audioUnlocked = false;
-    let audioCtx = null;
     let lastChamadoKey = null;
     let cachedVoices = [];
 
@@ -359,55 +361,16 @@
       window.speechSynthesis.addEventListener("voiceschanged", refreshVoices);
     }
 
-    async function ensureAudioCtx() {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      if (!audioCtx) audioCtx = new AudioCtx();
-      if (audioCtx.state === "suspended") {
-        await audioCtx.resume();
-      }
-      return audioCtx;
-    }
-
-    async function gongoForte() {
-      if (!audioUnlocked) return;
+    async function tocarArquivoChama() {
+      const audio = el("audioChama");
+      if (!audio) return false;
       try {
-        const ctx = await ensureAudioCtx();
-        if (!ctx) return;
-
-        const now = ctx.currentTime;
-        const dur = 1.0;
-
-        const partials = [
-          { freq: 146.83, type: "triangle", peak: 0.45, decay: 1.0 },
-          { freq: 293.66, type: "sine", peak: 0.28, decay: 0.85 },
-          { freq: 440.00, type: "sawtooth", peak: 0.14, decay: 0.45 },
-          { freq: 587.33, type: "sine", peak: 0.12, decay: 0.35 }
-        ];
-
-        const master = ctx.createGain();
-        master.gain.setValueAtTime(0.001, now);
-        master.gain.exponentialRampToValueAtTime(1.0, now + 0.015);
-        master.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        master.connect(ctx.destination);
-
-        partials.forEach((p) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = p.type;
-          osc.frequency.setValueAtTime(p.freq, now);
-          osc.frequency.exponentialRampToValueAtTime(p.freq * 0.985, now + p.decay);
-
-          gain.gain.setValueAtTime(p.peak, now);
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + p.decay);
-
-          osc.connect(gain);
-          gain.connect(master);
-          osc.start(now);
-          osc.stop(now + dur + 0.05);
-        });
+        audio.pause();
+        audio.currentTime = 0;
+        await audio.play();
+        return true;
       } catch (e) {
-        console.warn("Falha no gongo:", e);
+        return false;
       }
     }
 
@@ -416,10 +379,12 @@
       try {
         refreshVoices();
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(`Próximo, ${nome}`);
+        const utter = new SpeechSynthesisUtterance(`Próximo, ${nome}.`);
         utter.lang = "pt-BR";
-        utter.rate = 1.0;
+        utter.rate = 0.96;
+        utter.pitch = 1.0;
         const ptVoice =
+          cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang) && /natural|neural|google|microsoft/i.test(v.name)) ||
           cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang)) ||
           cachedVoices.find((v) => /^pt/i.test(v.lang));
         if (ptVoice) utter.voice = ptVoice;
@@ -429,33 +394,18 @@
       }
     }
 
-    function updateSomButtonState() {
-      const btn = el("btnSom");
-      if (audioUnlocked) {
-        btn.textContent = "Som Ativo ✓";
-      } else {
-        btn.textContent = "Ativar Som da TV";
-      }
+    async function dispararAviso(nome) {
+      const tocado = await tocarArquivoChama();
+      const delayFala = tocado ? 950 : 200;
+      setTimeout(() => falarChamada(nome), delayFala);
     }
 
-    el("btnSom").onclick = async () => {
-      const ctx = await ensureAudioCtx();
-      audioUnlocked = Boolean(ctx && ctx.state === "running");
-      updateSomButtonState();
+    el("btnSom").onclick = async (e) => {
+      audioUnlocked = true;
+      e.target.textContent = "Som Ativo ✓";
       refreshVoices();
-      await gongoForte();
+      await dispararAviso("Roberto");
     };
-
-    document.addEventListener("pointerdown", async () => {
-      if (!audioCtx) return;
-      if (audioCtx.state === "suspended") {
-        try {
-          await audioCtx.resume();
-          audioUnlocked = audioCtx.state === "running";
-          updateSomButtonState();
-        } catch (e) {}
-      }
-    }, { passive: true });
 
     el("btnToggleCols").onclick = (e) => {
       const solo = el("mainGrid").classList.toggle("solo");
@@ -562,8 +512,9 @@
         const atual = chamados[0];
         const key = `${atual.id}_${atual.chamado_em}`;
         if (lastChamadoKey && lastChamadoKey !== key) {
-          await gongoForte();
-          setTimeout(() => falarChamada(atual.primeiro_nome), 1000);
+          if (audioUnlocked) {
+            await dispararAviso(atual.primeiro_nome);
+          }
           const hero = el("heroCard");
           hero.classList.remove("flash");
           void hero.offsetWidth;
