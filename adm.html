@@ -171,9 +171,8 @@
     const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
     let tabAtual = "fila";
     let filtroEncaixe = false;
-    let turnoAtual = null;
     let atendenteAtual = null;
-    let cacheFila = [];
+    let busy = false;
 
     const el = (id) => document.getElementById(id);
 
@@ -181,9 +180,7 @@
       if (!iso) return "";
       const d = new Date(iso);
       if (isNaN(d.getTime())) return String(iso);
-      const data = d.toLocaleDateString("pt-BR");
-      const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-      return `${data} • ${hora}`;
+      return `${d.toLocaleDateString("pt-BR")} • ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
     }
 
     function buildZapUrlLocal(phone, text) {
@@ -218,80 +215,106 @@
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return null;
       const { data } = await sb.from("atendentes").select("*").eq("auth_user_id", user.id).maybeSingle();
-      atendenteAtual = data;
-      return data;
+      atendenteAtual = data || null;
+      return atendenteAtual;
     }
 
     async function loadTurno() {
       const hoje = new Date().toISOString().slice(0, 10);
       const { data } = await sb.from("turnos_atendimento").select("*").eq("data_referencia", hoje).eq("status", "aberto").maybeSingle();
-      turnoAtual = data;
       el("turnoInfo").textContent = data
         ? `${String(data.periodo).toUpperCase()} • ${data.qtd_atendentes} atendente(s)`
         : "Turno fechado";
     }
 
-    async function registrarFaltaAutomatica(row, motivo) {
-      await sb.from("atendimentos").update({
-        status: "faltante",
-        motivo_pendencia: motivo
-      }).eq("id", row.id);
-
-      await sb.from("notificacoes_whatsapp").insert({
+    async function enfileirarZap(row, templateSlug, extraPayload = {}) {
+      const { error } = await sb.from("notificacoes_whatsapp").insert({
         atendimento_id: row.id,
         destinatario_whatsapp: row.whatsapp,
-        template_slug: "faltante_reagendar",
+        template_slug: templateSlug,
         payload: {
           nome: row.nome_completo,
-          link_reagendar: `${location.origin}/index.html?reagendar=${row.token_reagendamento}`
+          numero_bateu: row.numero_bateu,
+          link_reagendar: `${location.origin}/index.html?reagendar=${row.token_reagendamento}`,
+          ...extraPayload
         }
       });
+      if (error) console.warn("Aviso WhatsApp não inserido:", error.message);
     }
 
-    async function executarChamada(row, { forcarEncaixe = false } = {}) {
-      const tentativasAtuais = Number(row.tentativas_chamada || 0);
-
-      // Regra: chamado 3x; na 4ª vez vira faltante e já chama o próximo da lista
-      if (tentativasAtuais >= 3) {
-        await registrarFaltaAutomatica(row, "Faltante após 3 chamadas sem comparecimento");
-        showMsg(`${row.nome_completo} marcado como FALTANTE após 3 chamadas. Chamando próximo...`);
-        await render();
-
-        const proximos = sortFila(cacheFila.filter((r) => r.id !== row.id && r.status === "aguardando"));
-        if (proximos.length > 0) {
-          await executarChamada(proximos[0]);
-        }
-        return;
-      }
-
-      const novaTentativa = tentativasAtuais + 1;
-      const updatePayload = {
-        status: "chamado",
-        chamado_em: new Date().toISOString(),
-        tentativas_chamada: novaTentativa,
-        atendente_id: atendenteAtual?.id || null
-      };
-
-      const { error } = await sb.from("atendimentos").update(updatePayload).eq("id", row.id);
+    async function marcarFaltante(row, motivo) {
+      const { error } = await sb
+        .from("atendimentos")
+        .update({ status: "faltante", motivo_pendencia: motivo })
+        .eq("id", row.id);
       if (error) {
-        showMsg(`Erro ao chamar: ${error.message}`);
-        return;
+        showMsg(`Erro ao marcar faltante: ${error.message}`);
+        return false;
       }
-
-      await sb.from("chamadas_log").insert({
-        atendimento_id: row.id,
-        atendente_id: atendenteAtual?.id || null,
-        numero_chamada: novaTentativa,
-        origem: forcarEncaixe ? "encaixe_rapido" : "painel_adm"
-      });
-
-      const sufixo = forcarEncaixe ? " (encaixe na frente)" : "";
-      showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada)${sufixo}.`);
-      await render();
+      await enfileirarZap(row, "faltante_reagendar");
+      return true;
     }
 
-    async function chamarProximoInteligente() {
-      const { data } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
+    async function chamarRegistro(row, { encadeando = false } = {}) {
+      if (busy && !encadeando) return;
+      busy = true;
+      try {
+        const tentativasAtuais = Number(row.tentativas_chamada || 0);
+
+        // 3 chamadas anteriores -> na 4ª vira faltante e já chama o próximo aguardando
+        if (tentativasAtuais >= 3) {
+          const okFalta = await marcarFaltante(row, "Faltante após 3 chamadas sem comparecimento");
+          if (!okFalta) return;
+
+          const { data: aguardando } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
+          const fila = sortFila((aguardando || []).filter((r) => r.id !== row.id));
+          if (fila.length > 0) {
+            showMsg(`${row.nome_completo} virou FALTANTE (4ª chamada). Chamando ${fila[0].nome_completo}...`);
+            await chamarRegistro(fila[0], { encadeando: true });
+            return;
+          }
+          showMsg(`${row.nome_completo} virou FALTANTE (4ª chamada). Não há mais pacientes aguardando.`);
+          await render();
+          return;
+        }
+
+        const novaTentativa = tentativasAtuais + 1;
+        const payload = {
+          status: "chamado",
+          chamado_em: new Date().toISOString(),
+          tentativas_chamada: novaTentativa
+        };
+        if (atendenteAtual?.id) payload.atendente_id = atendenteAtual.id;
+
+        const { error } = await sb.from("atendimentos").update(payload).eq("id", row.id);
+        if (error) {
+          showMsg(`Erro ao chamar ${row.nome_completo}: ${error.message}`);
+          return;
+        }
+
+        const logPayload = {
+          atendimento_id: row.id,
+          numero_chamada: novaTentativa,
+          origem: "painel_adm"
+        };
+        if (atendenteAtual?.id) logPayload.atendente_id = atendenteAtual.id;
+        const { error: logErr } = await sb.from("chamadas_log").insert(logPayload);
+        if (logErr) console.warn("Log de chamada:", logErr.message);
+
+        showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada).`);
+        await render();
+      } finally {
+        if (!encadeando) busy = false;
+      }
+    }
+
+    async function chamarProximo() {
+      if (busy) return;
+      const { data, error } = await sb.from("atendimentos").select("*").eq("status", "aguardando");
+      if (error) {
+        showMsg(`Erro ao buscar fila: ${error.message}`);
+        return;
+      }
       const fila = sortFila(data || []);
       if (!fila.length) {
         showMsg("Nenhum paciente aguardando na fila.");
@@ -299,18 +322,15 @@
       }
 
       const primeiro = fila[0];
-      if (isEncaixeTipo(primeiro.tipo_slug)) {
-        await executarChamada(primeiro, { forcarEncaixe: true });
-        return;
+      if (!isEncaixeTipo(primeiro.tipo_slug)) {
+        const encaixavel = fila.find((r) => isEncaixeTipo(r.tipo_slug));
+        if (encaixavel && confirm(`O próximo é ${primeiro.nome_completo} (${primeiro.tipo_slug}). Deseja chamar ${encaixavel.nome_completo} (${encaixavel.tipo_slug}) agora?`)) {
+          await chamarRegistro(encaixavel);
+          return;
+        }
       }
 
-      const encaixavel = fila.find((r) => isEncaixeTipo(r.tipo_slug));
-      if (encaixavel && fila.length > 1 && confirm(`O próximo é confecção (${primeiro.nome_completo}). Deseja encaixar ${encaixavel.nome_completo} (${encaixavel.tipo_slug}) na frente?`)) {
-        await executarChamada(encaixavel, { forcarEncaixe: true });
-        return;
-      }
-
-      await executarChamada(primeiro);
+      await chamarRegistro(primeiro);
     }
 
     async function render() {
@@ -366,7 +386,6 @@
 
       let rows = sortFila(data || []);
       if (tabAtual === "fila") {
-        cacheFila = rows;
         const termo = (el("buscaSala").value || "").trim().toLowerCase();
         if (termo) {
           rows = rows.filter((r) =>
@@ -389,9 +408,8 @@
 
         const head = document.createElement("div");
         head.className = "item-head";
-        const pos = `${idx + 1}°`;
         const quando = r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "Sem horário (online)";
-        head.textContent = `${pos} — ${quando} — ${r.nome_completo} — ${r.tipo_slug}`;
+        head.textContent = `${idx + 1}° — ${quando} — ${r.nome_completo} — ${r.tipo_slug}`;
         if (isEncaixeTipo(r.tipo_slug)) {
           const tag = document.createElement("span");
           tag.className = "badge-encaixe";
@@ -419,17 +437,19 @@
         const bCham = document.createElement("button");
         bCham.className = "ok";
         bCham.type = "button";
-        bCham.textContent = tentativas >= 3 ? "Faltante (4ª)" : "Chamar";
-        bCham.onclick = () => executarChamada(r);
+        bCham.textContent = "Chamar";
+        bCham.onclick = () => chamarRegistro(r);
 
         const bFalt = document.createElement("button");
         bFalt.className = "err";
         bFalt.type = "button";
         bFalt.textContent = "Faltante";
         bFalt.onclick = async () => {
-          await registrarFaltaAutomatica(r, "Faltante registrado pelo ADM");
-          showMsg(`Faltante registrado para ${r.nome_completo} + WhatsApp na fila.`);
-          render();
+          const ok = await marcarFaltante(r, "Faltante registrado pelo ADM");
+          if (ok) {
+            showMsg(`Faltante registrado para ${r.nome_completo} + WhatsApp na fila.`);
+            render();
+          }
         };
 
         const bDoc = document.createElement("button");
@@ -437,13 +457,12 @@
         bDoc.type = "button";
         bDoc.textContent = "Não Trouxe Docs";
         bDoc.onclick = async () => {
-          await sb.from("atendimentos").update({ status: "sem_documentos", motivo_pendencia: "Documentação incompleta" }).eq("id", r.id);
-          await sb.from("notificacoes_whatsapp").insert({
-            atendimento_id: r.id,
-            destinatario_whatsapp: r.whatsapp,
-            template_slug: "sem_documentos_reagendar",
-            payload: { nome: r.nome_completo, link_reagendar: `${location.origin}/index.html?reagendar=${r.token_reagendamento}` }
-          });
+          const { error: eDoc } = await sb
+            .from("atendimentos")
+            .update({ status: "sem_documentos", motivo_pendencia: "Documentação incompleta" })
+            .eq("id", r.id);
+          if (eDoc) return showMsg(`Erro: ${eDoc.message}`);
+          await enfileirarZap(r, "sem_documentos_reagendar");
           showMsg(`Pendência documental registrada para ${r.nome_completo}.`);
           render();
         };
@@ -454,13 +473,12 @@
         bFim.textContent = "Concluir + Zap";
         bFim.onclick = async () => {
           const novoStatus = r.tipo_slug === "confeccao_presencial" ? "confeccao_realizada" : "finalizado";
-          await sb.from("atendimentos").update({ status: novoStatus, finalizado_em: new Date().toISOString() }).eq("id", r.id);
-          await sb.from("notificacoes_whatsapp").insert({
-            atendimento_id: r.id,
-            destinatario_whatsapp: r.whatsapp,
-            template_slug: "confeccao_concluida",
-            payload: { nome: r.nome_completo, numero_bateu: r.numero_bateu }
-          });
+          const { error: eFim } = await sb
+            .from("atendimentos")
+            .update({ status: novoStatus, finalizado_em: new Date().toISOString() })
+            .eq("id", r.id);
+          if (eFim) return showMsg(`Erro: ${eFim.message}`);
+          await enfileirarZap(r, "confeccao_concluida");
           showMsg(`Concluído (${novoStatus}) + aviso WhatsApp enfileirado.`);
           render();
         };
@@ -497,7 +515,7 @@
       render();
     };
 
-    el("btnProx").onclick = chamarProximoInteligente;
+    el("btnProx").onclick = chamarProximo;
 
     el("btnSair").onclick = async () => {
       await sb.auth.signOut();
