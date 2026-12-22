@@ -373,26 +373,32 @@
         return false;
       }
     }
+async function falarChamada(nome) {
+  if (!audioUnlocked) return;
+  const texto = `Próximo, ${nome}.`;
 
-    function falarChamada(nome) {
-      if (!audioUnlocked || !("speechSynthesis" in window)) return;
-      try {
-        refreshVoices();
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(`Próximo, ${nome}.`);
-        utter.lang = "pt-BR";
-        utter.rate = 0.96;
-        utter.pitch = 1.0;
-        const ptVoice =
-          cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang) && /natural|neural|google|microsoft/i.test(v.name)) ||
-          cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang)) ||
-          cachedVoices.find((v) => /^pt/i.test(v.lang));
-        if (ptVoice) utter.voice = ptVoice;
-        window.speechSynthesis.speak(utter);
-      } catch (e) {
-        console.warn("Falha na fala:", e);
-      }
-    }
+  try {
+    const url = `http://127.0.0.1:5055/falar?texto=${encodeURIComponent(texto)}`;
+    const audio = new Audio(url);
+    await audio.play();
+    return;
+  } catch (e) {
+    console.warn("Servidor TTS local offline, usando voz do navegador:", e);
+  }
+
+  if ("speechSynthesis" in window) {
+    refreshVoices();
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(texto);
+    utter.lang = "pt-BR";
+    utter.rate = 0.96;
+    const ptVoice =
+      cachedVoices.find((v) => /Francisca|Antonio/i.test(v.name)) ||
+      cachedVoices.find((v) => /pt[-_]BR/i.test(v.lang));
+    if (ptVoice) utter.voice = ptVoice;
+    window.speechSynthesis.speak(utter);
+  }
+}
 
     async function dispararAviso(nome) {
       const tocado = await tocarArquivoChama();
