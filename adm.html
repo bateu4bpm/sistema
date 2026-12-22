@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
   <title>BATEUFlow — ADM PWA</title>
   <style>
     :root {
@@ -157,11 +158,11 @@
   <div class="wrap">
     <section id="secLogin" class="card" style="max-width:440px;margin:48px auto;">
       <h2 style="margin-top:0;">BATEUFlow ADM</h2>
-      <form id="formLogin" onsubmit="return false;">
+      <div id="formLogin">
         <div style="margin-bottom:10px;"><input id="loginEmail" name="email" type="email" value="bateuflow.4bpm@gmail.com" required style="width:100%;" /></div>
         <div style="margin-bottom:10px;"><input id="loginPass" name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
         <button id="btnLogin" class="ok" type="button" style="width:100%;">Entrar</button>
-      </form>
+      </div>
       <div id="loginMsg" class="msg">Carregando módulos...</div>
     </section>
 
@@ -256,7 +257,7 @@
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          storageKey: "bateuflow_adm_auth_v4"
+          storageKey: "bateuflow_adm_auth_v5"
         }
       });
 
