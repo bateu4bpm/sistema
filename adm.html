@@ -160,7 +160,7 @@
       <form id="formLogin">
         <div style="margin-bottom:10px;"><input name="email" type="email" value="kwgeral@gmail.com" required style="width:100%;" /></div>
         <div style="margin-bottom:10px;"><input name="password" type="password" placeholder="Senha do admin" required style="width:100%;" /></div>
-        <button class="ok" type="submit" style="width:100%;">Entrar</button>
+        <button id="btnLogin" class="ok" type="submit" style="width:100%;">Entrar</button>
       </form>
       <div id="loginMsg" class="msg hidden"></div>
     </section>
@@ -197,7 +197,7 @@
           <label>De <input id="relDataInicio" type="date" /></label>
           <label>Até <input id="relDataFim" type="date" /></label>
           <button id="btnRelatorio" class="dark" type="button">Gerar Relatório HTML</button>
-          <span id="healthDetalhe" style="margin-left:auto;color:#64748b;font-weight:600;">Index: — | Display: —</span>
+          <span id="healthDetalhe" style="margin-left:auto;color:#64748b;font-weight:600;">Rede: — | Index/DB: — | Display: —</span>
         </div>
 
         <div id="filaToolbar" class="toolbar">
@@ -218,13 +218,18 @@
     import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
     import { BATEU_CONFIG } from "./shared/config.js";
 
-    const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY);
+    const sb = createClient(BATEU_CONFIG.SUPABASE_URL, BATEU_CONFIG.SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true }
+    });
+
     let tabAtual = "fila";
     let filtroEncaixe = false;
     let atendenteAtual = null;
     let busy = false;
     let displayChannelOk = false;
     let indexDbOk = false;
+    let realtimeStarted = false;
+    let healthTimer = null;
 
     const el = (id) => document.getElementById(id);
 
@@ -262,30 +267,32 @@
       }
 
       try {
-        const [{ error: eAt }, { error: eDisp }] = await Promise.all([
-          sb.from("atendimentos").select("id", { head: true, count: "exact" }),
-          sb.from("v_display_fila").select("id", { head: true, count: "exact" })
-        ]);
+        const { error: eAt } = await sb.from("atendimentos").select("id", { head: true, count: "exact" });
         indexDbOk = !eAt;
-        if (eDisp) displayChannelOk = false;
       } catch {
         indexDbOk = false;
-        displayChannelOk = false;
       }
       updateHealthUI();
     }
 
     function startRealtimeHealth() {
-      const ch = sb.channel("adm-display-bridge");
-      ch.on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, () => {
-        displayChannelOk = true;
+      if (realtimeStarted) return;
+      realtimeStarted = true;
+      try {
+        const ch = sb.channel("adm-display-bridge");
+        ch.on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, () => {
+          displayChannelOk = true;
+          updateHealthUI();
+          if (!busy) render();
+        });
+        ch.subscribe((status) => {
+          displayChannelOk = status === "SUBSCRIBED";
+          updateHealthUI();
+        });
+      } catch {
+        displayChannelOk = false;
         updateHealthUI();
-        if (!busy) render();
-      });
-      ch.subscribe((status) => {
-        displayChannelOk = status === "SUBSCRIBED";
-        updateHealthUI();
-      });
+      }
     }
 
     function formatBrDateTimeLocal(iso) {
@@ -749,23 +756,48 @@
       });
     }
 
-    el("formLogin").onsubmit = async (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.target);
-      const { error } = await sb.auth.signInWithPassword({ email: fd.get("email"), password: fd.get("password") });
-      if (error) {
-        el("loginMsg").textContent = error.message;
-        el("loginMsg").classList.remove("hidden");
-        return;
-      }
+    async function entrarNoPainel() {
       el("secLogin").classList.add("hidden");
       el("secApp").classList.remove("hidden");
       setDefaultReportDates();
-      await ensureAtendente();
-      await loadTurno();
-      startRealtimeHealth();
-      await checkSystemHealth();
-      await render();
+
+      try { await ensureAtendente(); } catch (e) { console.warn("ensureAtendente:", e); }
+      try { await loadTurno(); } catch (e) { console.warn("loadTurno:", e); }
+      try { startRealtimeHealth(); } catch (e) { console.warn("realtime:", e); }
+      try { await checkSystemHealth(); } catch (e) { console.warn("health:", e); }
+      try { await render(); } catch (e) { showMsg("Erro ao renderizar fila: " + (e?.message || e)); }
+
+      if (!healthTimer) {
+        healthTimer = setInterval(checkSystemHealth, 10000);
+      }
+    }
+
+    el("formLogin").onsubmit = async (e) => {
+      e.preventDefault();
+      const loginMsg = el("loginMsg");
+      const btnLogin = el("btnLogin");
+      loginMsg.classList.add("hidden");
+      btnLogin.disabled = true;
+
+      try {
+        const fd = new FormData(e.target);
+        const email = String(fd.get("email") || "").trim();
+        const password = String(fd.get("password") || "");
+
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error || !data?.session) {
+          loginMsg.textContent = error?.message || "Falha ao autenticar (sem sessão).";
+          loginMsg.classList.remove("hidden");
+          return;
+        }
+
+        await entrarNoPainel();
+      } catch (err) {
+        loginMsg.textContent = `Erro inesperado no login: ${err?.message || err}`;
+        loginMsg.classList.remove("hidden");
+      } finally {
+        btnLogin.disabled = false;
+      }
     };
 
     el("btnAbrirTurno").onclick = async () => {
@@ -782,6 +814,7 @@
     el("btnRelatorio").onclick = gerarRelatorioHtmlGestor;
 
     el("btnSair").onclick = async () => {
+      if (healthTimer) clearInterval(healthTimer);
       await sb.auth.signOut();
       location.reload();
     };
@@ -811,19 +844,11 @@
 
     window.addEventListener("online", checkSystemHealth);
     window.addEventListener("offline", updateHealthUI);
-    setInterval(checkSystemHealth, 10000);
 
     (async () => {
       const { data: { session } } = await sb.auth.getSession();
       if (session) {
-        el("secLogin").classList.add("hidden");
-        el("secApp").classList.remove("hidden");
-        setDefaultReportDates();
-        await ensureAtendente();
-        await loadTurno();
-        startRealtimeHealth();
-        await checkSystemHealth();
-        await render();
+        await entrarNoPainel();
       }
     })();
   </script>
