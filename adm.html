@@ -24,7 +24,7 @@
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       padding: 18px;
     }
-    .wrap { max-width: 1240px; margin: 0 auto; }
+    .wrap { max-width: 1320px; margin: 0 auto; }
     .card {
       background: var(--panel);
       border: 1px solid var(--line);
@@ -52,6 +52,30 @@
       font-weight: 700;
       margin-left: 8px;
     }
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid #fecaca;
+      background: #fef2f2;
+      color: #991b1b;
+    }
+    .health-pill.online {
+      border-color: #bbf7d0;
+      background: #f0fdf4;
+      color: #166534;
+    }
+    .health-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #dc2626;
+    }
+    .health-pill.online .health-dot { background: #16a34a; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
     button, input, select {
@@ -77,6 +101,20 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 12px;
+    }
+    .report-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #334155;
     }
     .search-inp { min-width: 280px; flex: 1; max-width: 440px; font-weight: 500; }
     .item {
@@ -132,6 +170,10 @@
         <div class="row">
           <span class="brand-title">BATEUFlow ADM</span>
           <span id="turnoInfo" class="pill">Turno fechado</span>
+          <span id="healthBadge" class="health-pill" title="Verifica comunicação com Supabase/Index e Display">
+            <span class="health-dot"></span>
+            <span id="healthText">VERIFICANDO CONEXÃO...</span>
+          </span>
         </div>
         <div class="row">
           <select id="turnoPeriodo"><option value="manha">MANHÃ</option><option value="tarde">TARDE</option></select>
@@ -148,6 +190,14 @@
           <button class="tab" data-tab="faltantes">Faltantes / Docs</button>
           <button class="tab" data-tab="zap">Avisos WhatsApp</button>
           <button class="tab" data-tab="bloqueios">Bloqueios / Feriados</button>
+        </div>
+
+        <div class="report-bar">
+          <span>Bureau / Relatório:</span>
+          <label>De <input id="relDataInicio" type="date" /></label>
+          <label>Até <input id="relDataFim" type="date" /></label>
+          <button id="btnRelatorio" class="dark" type="button">Gerar Relatório HTML</button>
+          <span id="healthDetalhe" style="margin-left:auto;color:#64748b;font-weight:600;">Index: — | Display: —</span>
         </div>
 
         <div id="filaToolbar" class="toolbar">
@@ -173,8 +223,70 @@
     let filtroEncaixe = false;
     let atendenteAtual = null;
     let busy = false;
+    let displayChannelOk = false;
+    let indexDbOk = false;
 
     const el = (id) => document.getElementById(id);
+
+    function setDefaultReportDates() {
+      const hoje = new Date();
+      const dow = hoje.getDay();
+      const diffSeg = dow === 0 ? -6 : 1 - dow;
+      const seg = new Date(hoje);
+      seg.setDate(hoje.getDate() + diffSeg);
+      const sex = new Date(seg);
+      sex.setDate(seg.getDate() + 4);
+      const iso = (d) => d.toISOString().slice(0, 10);
+      if (!el("relDataInicio").value) el("relDataInicio").value = iso(seg);
+      if (!el("relDataFim").value) el("relDataFim").value = iso(sex);
+    }
+
+    function updateHealthUI() {
+      const badge = el("healthBadge");
+      const txt = el("healthText");
+      const det = el("healthDetalhe");
+      const netOk = navigator.onLine;
+      const fullOk = netOk && indexDbOk && displayChannelOk;
+
+      badge.classList.toggle("online", fullOk);
+      txt.textContent = fullOk ? "SISTEMA 100% ONLINE" : "SEM CONEXÃO / FALHA";
+      det.textContent = `Rede: ${netOk ? "OK" : "OFF"} | Index/DB: ${indexDbOk ? "OK" : "FALHA"} | Display: ${displayChannelOk ? "OK" : "OFF"}`;
+    }
+
+    async function checkSystemHealth() {
+      if (!navigator.onLine) {
+        indexDbOk = false;
+        displayChannelOk = false;
+        updateHealthUI();
+        return;
+      }
+
+      try {
+        const [{ error: eAt }, { error: eDisp }] = await Promise.all([
+          sb.from("atendimentos").select("id", { head: true, count: "exact" }),
+          sb.from("v_display_fila").select("id", { head: true, count: "exact" })
+        ]);
+        indexDbOk = !eAt;
+        if (eDisp) displayChannelOk = false;
+      } catch {
+        indexDbOk = false;
+        displayChannelOk = false;
+      }
+      updateHealthUI();
+    }
+
+    function startRealtimeHealth() {
+      const ch = sb.channel("adm-display-bridge");
+      ch.on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, () => {
+        displayChannelOk = true;
+        updateHealthUI();
+        if (!busy) render();
+      });
+      ch.subscribe((status) => {
+        displayChannelOk = status === "SUBSCRIBED";
+        updateHealthUI();
+      });
+    }
 
     function formatBrDateTimeLocal(iso) {
       if (!iso) return "";
@@ -230,7 +342,7 @@
     async function enfileirarZap(row, templateSlug, extraPayload = {}) {
       const { error } = await sb.from("notificacoes_whatsapp").insert({
         atendimento_id: row.id,
-        destinatario_whatsapp: row.whatsapp,
+        destinatario_whatsapp: row.whatsapp_digits || row.whatsapp || "",
         template_slug: templateSlug,
         payload: {
           nome: row.nome_completo,
@@ -261,7 +373,6 @@
       try {
         const tentativasAtuais = Number(row.tentativas_chamada || 0);
 
-        // 3 chamadas anteriores -> na 4ª vira faltante e já chama o próximo aguardando
         if (tentativasAtuais >= 3) {
           const okFalta = await marcarFaltante(row, "Faltante após 3 chamadas sem comparecimento");
           if (!okFalta) return;
@@ -291,15 +402,6 @@
           showMsg(`Erro ao chamar ${row.nome_completo}: ${error.message}`);
           return;
         }
-
-        const logPayload = {
-          atendimento_id: row.id,
-          numero_chamada: novaTentativa,
-          origem: "painel_adm"
-        };
-        if (atendenteAtual?.id) logPayload.atendente_id = atendenteAtual.id;
-        const { error: logErr } = await sb.from("chamadas_log").insert(logPayload);
-        if (logErr) console.warn("Log de chamada:", logErr.message);
 
         showMsg(`Chamando ${row.nome_completo} (${novaTentativa}ª chamada).`);
         await render();
@@ -331,6 +433,159 @@
       }
 
       await chamarRegistro(primeiro);
+    }
+
+    function escapeHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, """);
+    }
+
+    function diffMinutos(inicio, fim) {
+      if (!inicio || !fim) return null;
+      const t1 = new Date(inicio).getTime();
+      const t2 = new Date(fim).getTime();
+      if (isNaN(t1) || isNaN(t2) || t2 < t1) return null;
+      return (t2 - t1) / 60000;
+    }
+
+    async function gerarRelatorioHtmlGestor() {
+      const dataIni = el("relDataInicio").value;
+      const dataFim = el("relDataFim").value;
+      if (!dataIni || !dataFim || dataIni > dataFim) {
+        showMsg("Selecione um intervalo válido (De / Até) para gerar o relatório.");
+        return;
+      }
+
+      const iniIso = `${dataIni}T00:00:00-03:00`;
+      const fimIso = `${dataFim}T23:59:59.999-03:00`;
+
+      const { data, error } = await sb
+        .from("atendimentos")
+        .select("*")
+        .gte("data_hora_agendada", iniIso)
+        .lte("data_hora_agendada", fimIso)
+        .order("data_hora_agendada", { ascending: true });
+
+      if (error) {
+        showMsg(`Erro ao gerar relatório: ${error.message}`);
+        return;
+      }
+
+      const rows = sortFila(data || []);
+      const total = rows.length;
+      const atendidos = rows.filter((r) => ["chamado", "em_atendimento", "confeccao_realizada", "finalizado"].includes(r.status)).length;
+      const concluidos = rows.filter((r) => ["confeccao_realizada", "finalizado"].includes(r.status)).length;
+      const faltantes = rows.filter((r) => r.status === "faltante").length;
+      const semDocs = rows.filter((r) => r.status === "sem_documentos").length;
+      const aguardando = rows.filter((r) => r.status === "aguardando").length;
+
+      const somaTentativas = rows.reduce((acc, r) => acc + Number(r.tentativas_chamada || 0), 0);
+      const mediaTentativas = total ? (somaTentativas / total).toFixed(2) : "0.00";
+
+      const esperas = rows.map((r) => diffMinutos(r.data_hora_agendada || r.created_at, r.chamado_em)).filter((n) => n !== null);
+      const mediaEspera = esperas.length ? `${(esperas.reduce((a, b) => a + b, 0) / esperas.length).toFixed(1)} min` : "—";
+
+      const duracoes = rows.map((r) => diffMinutos(r.chamado_em, r.finalizado_em)).filter((n) => n !== null);
+      const mediaDuracao = duracoes.length ? `${(duracoes.reduce((a, b) => a + b, 0) / duracoes.length).toFixed(1)} min` : "—";
+
+      const porTipo = rows.reduce((acc, r) => {
+        const k = r.tipo_slug || "nao_informado";
+        acc[k] = (acc[k] || 0) + 1;
+        return acc;
+      }, {});
+
+      const resumoTiposHtml = Object.entries(porTipo)
+        .map(([k, v]) => `<span class="tag">${escapeHtml(k)}: <b>${v}</b></span>`)
+        .join(" ");
+
+      const linhasHtml = rows.map((r, i) => {
+        const esp = diffMinutos(r.data_hora_agendada || r.created_at, r.chamado_em);
+        const dur = diffMinutos(r.chamado_em, r.finalizado_em);
+        return `
+          <tr>
+            <td>${i + 1}°</td>
+            <td>${escapeHtml(r.data_hora_agendada ? formatBrDateTimeLocal(r.data_hora_agendada) : "—")}</td>
+            <td>${escapeHtml(r.nome_completo)}</td>
+            <td>${escapeHtml(r.cpf_digits || "—")}</td>
+            <td>${escapeHtml(r.numero_bateu || "—")}</td>
+            <td>${escapeHtml(r.tipo_slug || "—")}</td>
+            <td>${escapeHtml(r.status || "—")}</td>
+            <td>${Number(r.tentativas_chamada || 0)}</td>
+            <td>${esp !== null ? `${esp.toFixed(1)} min` : "—"}</td>
+            <td>${dur !== null ? `${dur.toFixed(1)} min` : "—"}</td>
+            <td>${escapeHtml(r.motivo_pendencia || "—")}</td>
+          </tr>
+        `;
+      }).join("");
+
+      const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Bureau Gerencial — BATEUFlow (${escapeHtml(dataIni)} a ${escapeHtml(dataFim)})</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 24px; color: #0f172a; }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: #475569; margin-bottom: 16px; font-size: 13px; }
+    .kpis { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi { border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px; background: #f8fafc; font-size: 12px; }
+    .kpi b { display: block; font-size: 18px; margin-top: 4px; }
+    .tipos { margin-bottom: 16px; font-size: 12px; }
+    .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #eef2ff; margin-right: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 7px; text-align: left; }
+    th { background: #0c3b24; color: #fff; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:14px;">
+    <button onclick="window.print()">Imprimir / Salvar PDF</button>
+  </div>
+  <h1>BATEUFlow — Bureau Gerencial de Atendimentos</h1>
+  <div class="sub">Período: <b>${escapeHtml(dataIni)}</b> até <b>${escapeHtml(dataFim)}</b> • Gerado em ${escapeHtml(new Date().toLocaleString("pt-BR"))}</div>
+  <div class="kpis">
+    <div class="kpi">Registros<span><b>${total}</b></span></div>
+    <div class="kpi">Chamados/Atend.<span><b>${atendidos}</b></span></div>
+    <div class="kpi">Concluídos<span><b>${concluidos}</b></span></div>
+    <div class="kpi">Aguardando<span><b>${aguardando}</b></span></div>
+    <div class="kpi">Faltantes<span><b>${faltantes}</b></span></div>
+    <div class="kpi">Sem Docs<span><b>${semDocs}</b></span></div>
+    <div class="kpi">Méd. Espera / Dur. / Cham.<span><b>${mediaEspera} / ${mediaDuracao} / ${mediaTentativas}x</b></span></div>
+  </div>
+  <div class="tipos"><b>Por tipo:</b> ${resumoTiposHtml || "Nenhum registro no período."}</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Ordem</th><th>Agendado</th><th>Nome</th><th>CPF</th><th>B.A.T.E.U.</th>
+        <th>Tipo</th><th>Status</th><th>Tentativas</th><th>Espera</th><th>Duração</th><th>Pendência</th>
+      </tr>
+    </thead>
+    <tbody>${linhasHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `bureau-bateuflow-${dataIni}-a-${dataFim}.html`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      const win = window.open(url, "_blank", "noopener");
+      if (win) {
+        win.addEventListener("load", () => setTimeout(() => win.print(), 250), { once: true });
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 20000);
+      showMsg(`Relatório HTML (${dataIni} a ${dataFim}) gerado com ${total} registro(s).`);
     }
 
     async function render() {
@@ -380,9 +635,14 @@
         .in("status", statusMap[tabAtual] || ["aguardando"]);
 
       if (error) {
+        indexDbOk = false;
+        updateHealthUI();
         showMsg(`Erro ao carregar fila: ${error.message}`);
         return;
       }
+
+      indexDbOk = true;
+      updateHealthUI();
 
       let rows = sortFila(data || []);
       if (tabAtual === "fila") {
@@ -421,7 +681,7 @@
         meta.className = "item-meta";
         const tentativas = Number(r.tentativas_chamada || 0);
         const reagTag = r.origem_reagendamento ? ` | ${r.origem_reagendamento}` : "";
-        meta.textContent = `CPF: ${r.cpf_digits} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${tentativas}/3`;
+        meta.textContent = `CPF: ${r.cpf_digits || "—"} | B.A.T.E.U.: ${r.numero_bateu || "-"} | Status: ${r.status} | Chamadas: ${tentativas}/3`;
         if (reagTag) {
           const sp = document.createElement("span");
           sp.className = "badge-reag";
@@ -500,8 +760,11 @@
       }
       el("secLogin").classList.add("hidden");
       el("secApp").classList.remove("hidden");
+      setDefaultReportDates();
       await ensureAtendente();
       await loadTurno();
+      startRealtimeHealth();
+      await checkSystemHealth();
       await render();
     };
 
@@ -516,6 +779,7 @@
     };
 
     el("btnProx").onclick = chamarProximo;
+    el("btnRelatorio").onclick = gerarRelatorioHtmlGestor;
 
     el("btnSair").onclick = async () => {
       await sb.auth.signOut();
@@ -545,13 +809,20 @@
       };
     });
 
+    window.addEventListener("online", checkSystemHealth);
+    window.addEventListener("offline", updateHealthUI);
+    setInterval(checkSystemHealth, 10000);
+
     (async () => {
       const { data: { session } } = await sb.auth.getSession();
       if (session) {
         el("secLogin").classList.add("hidden");
         el("secApp").classList.remove("hidden");
+        setDefaultReportDates();
         await ensureAtendente();
         await loadTurno();
+        startRealtimeHealth();
+        await checkSystemHealth();
         await render();
       }
     })();
