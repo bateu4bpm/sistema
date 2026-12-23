@@ -24,6 +24,18 @@
     .hidden { display:none !important; }
     .chk-item { display:flex !important; gap:10px; align-items:flex-start; margin-bottom:8px; color:#f4f4f5 !important; cursor:pointer; }
     .chk-item input[type="checkbox"] { width:18px; height:18px; margin:2px 0 0 0; flex:0 0 18px; accent-color:#22c55e; cursor:pointer; }
+    .cal-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .cal-head button { width:auto; padding:6px 12px; font-size:13px; cursor:pointer; }
+    .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; text-align:center; margin-bottom:10px; }
+    .cal-dow { font-size:11px; color:var(--mut); font-weight:700; padding:2px 0; }
+    .cal-day { padding:8px 2px; border-radius:7px; border:1px solid var(--line); background:#111; color:var(--txt); font-size:12px; font-weight:600; cursor:pointer; }
+    .cal-day:disabled { opacity:.28; cursor:not-allowed; background:#09090b; }
+    .cal-day.selected { border-color:#22c55e; background:#052e16; color:#bbf7d0; }
+    .slots-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .slot-btn { width:auto; padding:7px 11px; border-radius:7px; border:1px solid var(--line); background:#111; color:var(--txt); font-size:12px; font-weight:600; cursor:pointer; }
+    .slot-btn.selected { border-color:#22c55e; background:#22c55e; color:#052e16; font-weight:700; }
+    details.gr-box { margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:#111; font-size:12px; color:var(--mut); }
+    details.gr-box summary { cursor:pointer; color:var(--txt); font-weight:600; }
   </style>
 </head>
 <body>
@@ -96,6 +108,23 @@
       <div id="alertaDocs" class="box warn hidden"></div>
 
       <section id="secAgenda" class="box">
+        <div class="warn" style="background:none;border:none;padding:0 0 10px 0;font-size:12px;">
+          Chegue com pelo menos <strong>20 minutos de antecedência</strong>. Caso haja encaixe, o atendimento poderá ser antecipado.
+        </div>
+
+        <div id="calWindow" class="box" style="margin:0 0 10px 0;">
+          <div class="cal-head">
+            <button type="button" id="calPrev">◀</button>
+            <strong id="calTitle">Mês / Ano</strong>
+            <button type="button" id="calNext">▶</button>
+          </div>
+          <div class="cal-grid">
+            <span class="cal-dow">Seg</span><span class="cal-dow">Ter</span><span class="cal-dow">Qua</span>
+            <span class="cal-dow">Qui</span><span class="cal-dow">Sex</span><span class="cal-dow">Sáb</span><span class="cal-dow">Dom</span>
+          </div>
+          <div id="calDays" class="cal-grid" style="margin-bottom:0;"></div>
+        </div>
+
         <div class="row" style="margin-bottom:0;">
           <div class="field" style="margin-bottom:0;">
             <label>Data do Atendimento</label>
@@ -108,7 +137,15 @@
             </select>
           </div>
         </div>
+        <div id="slotsList" class="slots-list"></div>
         <div id="infoGrade" class="warn" style="background:none;border:none;padding:8px 0 0 0;font-size:12px;"></div>
+      </section>
+
+      <section id="secCienciaOp" class="box warn">
+        <label class="chk-item" style="margin-bottom:0;">
+          <input id="chkOperacao" type="checkbox" />
+          <span><strong>Ciência operacional:</strong> entendo que este horário pode ser cancelado caso operações utilizem o efetivo, devendo eu realizar um novo agendamento.</span>
+        </label>
       </section>
 
       <button id="btnSubmit" class="primary" type="submit" disabled>Confirmar</button>
@@ -127,12 +164,14 @@
 
     const DOCS = {
       confeccao_presencial: [
-        "RG ou CNH original",
-        "CRLV do veículo",
-        "Dados/fotos do ocorrido e Nº do B.A.T.E.U."
+        "Documento oficial com foto (CNH, RG ou equivalente) — ou Certidão de Nascimento, caso não possua.",
+        "Se houve socorro (SAMU/SIATE): declaração de encaminhamento (dispensada se veio por terceiro) + cópia do atendimento hospitalar autenticada.",
+        "Machucou a mão ou punho? A declaração é por escrito: leve acompanhante para redigir, mas você deve assinar. Se não conseguir assinar de jeito nenhum, agende para após a recuperação.",
+        "CRLV do veículo e dados/fotos do ocorrido e Nº do B.A.T.E.U."
       ],
       retirada_presencial: [
-        "Documento de identificação e protocolo/Nº do B.A.T.E.U."
+        "Documento oficial com foto (CNH, RG ou equivalente) — ou Certidão de Nascimento, caso não possua.",
+        "Protocolo / Nº do B.A.T.E.U. e, se houve socorro, declaração hospitalar autenticada quando aplicável."
       ]
     };
 
@@ -148,8 +187,13 @@
 
     let ehAss = false;
     let checklistOk = false;
+    let cienciaOpOk = false;
     let grade = [...GRADE_PADRAO];
     let bloqueios = [];
+
+    const hojeObj = new Date();
+    let calYear = hojeObj.getFullYear();
+    let calMonth = hojeObj.getMonth();
 
     const el = (id) => document.getElementById(id);
     const form = el("form");
@@ -172,6 +216,63 @@
       return `${y}-${m}-${day}`;
     }
 
+    function isDayAvailable(ymd) {
+      const hoje = localDateStr();
+      if (ymd < hoje || isFixedHoliday(ymd)) return false;
+      const [y, m, d] = ymd.split("-").map(Number);
+      const dtLocal = new Date(y, m - 1, d);
+      const cfg = grade.find((r) => r.dia_semana === dtLocal.getDay());
+      if (!cfg || !cfg.ativo) return false;
+      const bloqueioDiaInteiro = bloqueios.some((b) => ymd >= b.data_inicio && ymd <= b.data_fim && (!b.hora_inicio || !b.hora_fim));
+      return !bloqueioDiaInteiro;
+    }
+
+    function renderCalendar() {
+      const daysBox = el("calDays");
+      const title = el("calTitle");
+      daysBox.replaceChildren();
+
+      const primeiro = new Date(calYear, calMonth, 1);
+      const ultimoDia = new Date(calYear, calMonth + 1, 0).getDate();
+      title.textContent = primeiro.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
+      const offset = (primeiro.getDay() + 6) % 7;
+      for (let i = 0; i < offset; i++) {
+        daysBox.appendChild(document.createElement("span"));
+      }
+
+      const selecionada = el("dataInp").value;
+      for (let d = 1; d <= ultimoDia; d++) {
+        const dt = new Date(calYear, calMonth, d);
+        const ymd = localDateStr(dt);
+        const disp = isDayAvailable(ymd);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cal-day" + (selecionada === ymd ? " selected" : "");
+        btn.textContent = String(d);
+        btn.disabled = !disp;
+        if (disp) {
+          btn.onclick = () => {
+            el("dataInp").value = ymd;
+            renderCalendar();
+            carregarHorariosDisponiveis();
+          };
+        }
+        daysBox.appendChild(btn);
+      }
+    }
+
+    el("calPrev").addEventListener("click", () => {
+      calMonth -= 1;
+      if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+      renderCalendar();
+    });
+    el("calNext").addEventListener("click", () => {
+      calMonth += 1;
+      if (calMonth > 11) { calMonth = 0; calYear += 1; }
+      renderCalendar();
+    });
+
     function setAss(v) {
       ehAss = v;
       el("btnEnv").classList.toggle("active", !v);
@@ -185,6 +286,10 @@
 
     function syncSubmitState() {
       const tipo = el("tipoSlug").value;
+      if (!cienciaOpOk) {
+        el("btnSubmit").disabled = true;
+        return;
+      }
       if (tipo === "retirada_online") {
         el("btnSubmit").disabled = false;
         return;
@@ -193,6 +298,11 @@
       const horaOk = Boolean(el("horaSel").value);
       el("btnSubmit").disabled = !(checklistOk && dataOk && horaOk);
     }
+
+    el("chkOperacao").addEventListener("change", () => {
+      cienciaOpOk = el("chkOperacao").checked;
+      syncSubmitState();
+    });
 
     function renderChecklist() {
       const tipo = el("tipoSlug").value;
@@ -211,7 +321,7 @@
 
       secAgenda.classList.remove("hidden");
       const itens = [...(DOCS[tipo] || [])];
-      if (ehAss) itens.push("Procuração ou autorização do envolvido");
+      if (ehAss) itens.push("Procuração autenticada em cartório (ou autorização do envolvido)");
 
       secChk.classList.remove("hidden");
       secChk.replaceChildren();
@@ -232,6 +342,16 @@
         secChk.appendChild(lbl);
         return cb;
       });
+
+      const details = document.createElement("details");
+      details.className = "gr-box";
+      const sum = document.createElement("summary");
+      sum.textContent = "Taxa Detran (GR) e impressão do B.A.T.E.U. (resumo)";
+      const p = document.createElement("p");
+      p.style.margin = "6px 0 0 0";
+      p.textContent = "GR: R$ 109,60 (no local) / R$ 76,71 (secretaria ou internet). Acesse pmpr.pr.gov.br → Acidente de Trânsito para gerar/pagar a GR (CELEPAR: 41-3200-5007) e depois imprimir o B.A.T.E.U. com boletim, dígito, nº da GR e Captcha.";
+      details.append(sum, p);
+      secChk.appendChild(details);
 
       const check = () => {
         checklistOk = cbs.every((c) => c.checked);
@@ -255,15 +375,18 @@
       } catch (e) {
         console.warn("Usando grade padrão:", e);
       }
+      renderCalendar();
     }
 
     async function carregarHorariosDisponiveis() {
       const tipo = el("tipoSlug").value;
       const ymd = el("dataInp").value;
       const sel = el("horaSel");
+      const slotsBox = el("slotsList");
       const info = el("infoGrade");
 
       sel.replaceChildren();
+      slotsBox.replaceChildren();
       sel.value = "";
       sel.disabled = true;
       info.textContent = "";
@@ -357,6 +480,18 @@
         opt.value = hm;
         opt.textContent = hm;
         sel.appendChild(opt);
+
+        const sBtn = document.createElement("button");
+        sBtn.type = "button";
+        sBtn.className = "slot-btn";
+        sBtn.textContent = hm;
+        sBtn.onclick = () => {
+          sel.value = hm;
+          slotsBox.querySelectorAll(".slot-btn").forEach((b) => b.classList.remove("selected"));
+          sBtn.classList.add("selected");
+          syncSubmitState();
+        };
+        slotsBox.appendChild(sBtn);
       });
 
       sel.disabled = false;
@@ -368,8 +503,23 @@
     });
 
     el("dataInp").min = localDateStr();
-    el("dataInp").addEventListener("change", carregarHorariosDisponiveis);
-    el("horaSel").addEventListener("change", syncSubmitState);
+    el("dataInp").addEventListener("change", () => {
+      const v = el("dataInp").value;
+      if (v) {
+        const [y, m] = v.split("-").map(Number);
+        calYear = y;
+        calMonth = m - 1;
+      }
+      renderCalendar();
+      carregarHorariosDisponiveis();
+    });
+    el("horaSel").addEventListener("change", () => {
+      const val = el("horaSel").value;
+      el("slotsList").querySelectorAll(".slot-btn").forEach((b) => {
+        b.classList.toggle("selected", b.textContent === val);
+      });
+      syncSubmitState();
+    });
 
     if (tokenReag) {
       el("titulo").textContent = "BATEUFlow — Reagendamento";
@@ -389,6 +539,12 @@
       if (cpf.length !== 11 || zap.length < 10) {
         resBox.classList.add("warn");
         resBox.textContent = "Verifique CPF (11 dígitos) e WhatsApp.";
+        return;
+      }
+
+      if (!cienciaOpOk) {
+        resBox.classList.add("warn");
+        resBox.textContent = "Confirme a ciência de que o horário pode ser cancelado por operações do efetivo.";
         return;
       }
 
@@ -443,12 +599,13 @@
       if (tipo === "retirada_online") {
         resBox.textContent = `Solicitação registrada (${row?.modo || sit}). O B.A.T.E.U. será enviado para o WhatsApp cadastrado em até 2 dias úteis.`;
       } else {
-        resBox.textContent = `Agendamento confirmado (${row?.modo || sit}) para ${fd.get("data_agenda")} às ${fd.get("hora_agenda")}.\nProtocolo: ${row?.token_reagendamento || "-"}`;
+        resBox.textContent = `Agendamento confirmado (${row?.modo || sit}) para ${fd.get("data_agenda")} às ${fd.get("hora_agenda")}.\nProtocolo: ${row?.token_reagendamento || "-"}\nLembrete: chegue com pelo menos 20 min de antecedência.`;
         carregarHorariosDisponiveis();
       }
     };
 
     renderChecklist();
+    renderCalendar();
     loadRules();
   </script>
 </body>
